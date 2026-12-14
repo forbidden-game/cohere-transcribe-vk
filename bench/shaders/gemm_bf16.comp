@@ -1,0 +1,90 @@
+#version 460 core
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_EXT_bfloat16 : require
+#extension GL_KHR_shader_subgroup_basic : require
+
+// Zero-spill RowMajor BF16 CoopMat GEMM: BM=16, BN=64, BK=16.
+// W is pre-transposed offline to [K, N] RowMajor -> 100% coalesced global loads + 100% RowMajor coopMatLoad!
+layout(local_size_x_id = 0, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufA { bf16vec4 A[]; }; // [M, K/4]
+layout(binding = 1, std430) readonly buffer BufW { bf16vec4 W[]; }; // [K, N/4] pre-transposed!
+layout(binding = 2, std430) writeonly buffer BufC { float C[]; };
+
+layout(push_constant) uniform PC {
+    uint M;
+    uint N;
+    uint K;
+    uint w_offset_elems;
+};
+
+const uint BM = 16u;
+const uint BN = 64u;
+const uint BK = 16u;
+
+shared bfloat16_t sA[BM * BK];
+shared bfloat16_t sB[BK * BN];
+shared float sC[BM * BN];
+
+void main() {
+    uint tile_m = gl_WorkGroupID.y * BM;
+    uint tile_n = gl_WorkGroupID.x * BN;
+    uint tid = gl_LocalInvocationID.x;
+    uint wg_size = gl_WorkGroupSize.x;
+
+    uint sg_id = gl_SubgroupID;
+    uint sg_m = (sg_id >> 2u) * 8u;
+    uint sg_n = (sg_id & 3u) * 16u;
+
+    uint K4 = K >> 2u;
+    uint N4 = N >> 2u;
+    uint w_off4 = w_offset_elems >> 2u;
+    uint tn4 = tile_n >> 2u;
+
+    coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator> acc0 = coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator>(0.0);
+    coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator> acc1 = coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator>(0.0);
+
+    for (uint kb = 0u; kb < K; kb += BK) {
+        uint kb4 = kb >> 2u;
+        // sA: 16*16 = 256 bf16 = 64 bf16vec4 (< 1 per thread at 128!)
+        if (tid < 64u) {
+            uint r = tid >> 2u;
+            uint c4 = tid & 3u;
+            uint gr = tile_m + r;
+            bf16vec4 v = (gr < M) ? A[gr * K4 + kb4 + c4] : bf16vec4(bfloat16_t(0.0));
+            uint sb = r * BK + (c4 << 2u);
+            sA[sb + 0u] = v.x; sA[sb + 1u] = v.y; sA[sb + 2u] = v.z; sA[sb + 3u] = v.w;
+        }
+        // sB: 16*64 = 1024 bf16 = 256 bf16vec4 (2 per thread at 128, 100% coalesced along N!)
+        for (uint idx = tid; idx < 256u; idx += wg_size) {
+            uint rk = idx >> 4u;
+            uint cn4 = idx & 15u;
+            bf16vec4 v = W[w_off4 + (kb + rk) * N4 + tn4 + cn4];
+            uint sb = rk * BN + (cn4 << 2u);
+            sB[sb + 0u] = v.x; sB[sb + 1u] = v.y; sB[sb + 2u] = v.z; sB[sb + 3u] = v.w;
+        }
+        barrier();
+
+        coopmat<bfloat16_t, gl_ScopeSubgroup, 8, 16, gl_MatrixUseA> matA;
+        coopmat<bfloat16_t, gl_ScopeSubgroup, 16, 8, gl_MatrixUseB> matB;
+        coopMatLoad(matA, sA, sg_m * BK, BK, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(matB, sB, sg_n, BN, gl_CooperativeMatrixLayoutRowMajor);
+        acc0 = coopMatMulAdd(matA, matB, acc0);
+        coopMatLoad(matB, sB, sg_n + 8u, BN, gl_CooperativeMatrixLayoutRowMajor);
+        acc1 = coopMatMulAdd(matA, matB, acc1);
+        barrier();
+    }
+
+    coopMatStore(acc0, sC, sg_m * BN + sg_n, BN, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatStore(acc1, sC, sg_m * BN + sg_n + 8u, BN, gl_CooperativeMatrixLayoutRowMajor);
+    barrier();
+
+    for (uint idx = tid; idx < BM * BN; idx += wg_size) {
+        uint r = idx >> 6u;
+        uint c = idx & 63u;
+        uint gr = tile_m + r;
+        uint gn = tile_n + c;
+        if (gr < M && gn < N) C[gr * N + gn] = sC[idx];
+    }
+}

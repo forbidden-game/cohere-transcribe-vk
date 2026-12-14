@@ -1,0 +1,57 @@
+#version 460 core
+#extension GL_EXT_bfloat16 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Vectorized Decoder M=1 W4A16 G64 Subgroup GEMV: uvec2 (8B = 16x int4) per lane -> full 128B cacheline!
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufX { bf16vec4 X[]; };       // [K/4]
+layout(binding = 1, std430) readonly buffer BufW { uvec2 W_packed[]; };   // [N, K/16] (16x int4)
+layout(binding = 2, std430) readonly buffer BufSW { float16_t sW[]; };    // [N, K/64]
+layout(binding = 3, std430) writeonly buffer BufY { float Y[]; };
+
+layout(push_constant) uniform PC {
+    uint N;
+    uint K;
+    uint w_offset_u32; // in uint32s (so /2 for uvec2)
+    uint s_offset_elems;
+};
+
+float dot8_int4(uint packed, vec4 x0, vec4 x1) {
+    vec4 w0 = vec4(
+        int((packed >>  0u) & 0xFu) - 8,
+        int((packed >>  4u) & 0xFu) - 8,
+        int((packed >>  8u) & 0xFu) - 8,
+        int((packed >> 12u) & 0xFu) - 8);
+    vec4 w1 = vec4(
+        int((packed >> 16u) & 0xFu) - 8,
+        int((packed >> 20u) & 0xFu) - 8,
+        int((packed >> 24u) & 0xFu) - 8,
+        int((packed >> 28u) & 0xFu) - 8);
+    return dot(x0, w0) + dot(x1, w1);
+}
+
+void main() {
+    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
+    if (row >= N) return;
+
+    uint K16 = K >> 4u;
+    uint K_grp = K >> 6u;
+    uint w_base = (w_offset_u32 >> 1u) + row * K16;
+    uint s_base = s_offset_elems + row * K_grp;
+
+    float acc = 0.0;
+    for (uint u = gl_SubgroupInvocationID; u < K16; u += gl_SubgroupSize) {
+        uvec2 p2 = W_packed[w_base + u];
+        float sc = float(sW[s_base + (u >> 2u)]);
+        uint xb = u << 2u;
+        float d = dot8_int4(p2.x, vec4(X[xb + 0u]), vec4(X[xb + 1u]))
+                + dot8_int4(p2.y, vec4(X[xb + 2u]), vec4(X[xb + 3u]));
+        acc += d * sc;
+    }
+    float sum = subgroupAdd(acc);
+    if (subgroupElect()) {
+        Y[row] = sum;
+    }
+}

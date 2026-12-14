@@ -1,0 +1,34 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer InBuf { uvec4 src[]; };
+layout(binding = 1, std430) writeonly buffer OutBuf { uvec4 dst[]; };
+
+layout(push_constant) uniform PC {
+    uint num_vec4;
+    uint mode; // 0 = pure streaming read, 1 = streaming copy
+};
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    uint stride = gl_NumWorkGroups.x * gl_WorkGroupSize.x;
+
+    if (mode == 0u) {
+        uvec4 acc = uvec4(0u);
+        for (uint i = gid; i < num_vec4; i += stride) {
+            acc ^= src[i];
+        }
+        // Prevent dead-code elimination without heavy global writes.
+        uint flat_val = acc.x ^ acc.y ^ acc.z ^ acc.w;
+        uint sg_xor = subgroupXor(flat_val);
+        if (subgroupElect()) {
+            dst[gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID] = uvec4(sg_xor, 0u, 0u, 0u);
+        }
+    } else {
+        for (uint i = gid; i < num_vec4; i += stride) {
+            dst[i] = src[i];
+        }
+    }
+}

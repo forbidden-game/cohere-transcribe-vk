@@ -1,0 +1,34 @@
+#version 460 core
+#extension GL_EXT_bfloat16 : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Decoder M=1 BF16 Subgroup GEMV: 1 subgroup per output channel n.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufX { bf16vec4 X[]; };      // [K/4]
+layout(binding = 1, std430) readonly buffer BufW { bf16vec4 W[]; };      // [N, K/4]
+layout(binding = 2, std430) writeonly buffer BufY { float Y[]; };
+
+layout(push_constant) uniform PC {
+    uint N;
+    uint K;
+    uint w_offset_vec4;
+};
+
+void main() {
+    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
+    if (row >= N) return;
+
+    uint K4 = K >> 2u;
+    uint base = w_offset_vec4 + row * K4;
+    float acc = 0.0;
+    for (uint k = gl_SubgroupInvocationID; k < K4; k += gl_SubgroupSize) {
+        vec4 xv = vec4(X[k]);
+        vec4 wv = vec4(W[base + k]);
+        acc += dot(xv, wv);
+    }
+    float sum = subgroupAdd(acc);
+    if (subgroupElect()) {
+        Y[row] = sum;
+    }
+}

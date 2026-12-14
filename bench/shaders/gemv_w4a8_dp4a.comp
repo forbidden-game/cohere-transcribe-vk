@@ -1,0 +1,62 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_integer_dot_product : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Vectorized Decoder M=1 W4A8 G64 DP4A Subgroup GEMV: uvec2 (8B = 16x int4) per lane -> 4x DP4A!
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufX { uvec4 X_i8x16[]; };   // [K/16]
+layout(binding = 1, std430) readonly buffer BufSX { float sX[]; };       // [1]
+layout(binding = 2, std430) readonly buffer BufW { uvec2 W_packed[]; };  // [N, K/16] (16x int4)
+layout(binding = 3, std430) readonly buffer BufSW { float16_t sW[]; };   // [N, K/64]
+layout(binding = 4, std430) writeonly buffer BufY { float Y[]; };
+
+layout(push_constant) uniform PC {
+    uint N;
+    uint K;
+    uint w_offset_u32;
+    uint s_offset_elems;
+};
+
+int pack_lo4_i8(uint p) {
+    int w0 = (int((p >>  0u) & 0xFu) - 8) & 0xFF;
+    int w1 = (int((p >>  4u) & 0xFu) - 8) & 0xFF;
+    int w2 = (int((p >>  8u) & 0xFu) - 8) & 0xFF;
+    int w3 = (int((p >> 12u) & 0xFu) - 8) & 0xFF;
+    return w0 | (w1 << 8) | (w2 << 16) | (w3 << 24);
+}
+
+int pack_hi4_i8(uint p) {
+    int w0 = (int((p >> 16u) & 0xFu) - 8) & 0xFF;
+    int w1 = (int((p >> 20u) & 0xFu) - 8) & 0xFF;
+    int w2 = (int((p >> 24u) & 0xFu) - 8) & 0xFF;
+    int w3 = (int((p >> 28u) & 0xFu) - 8) & 0xFF;
+    return w0 | (w1 << 8) | (w2 << 16) | (w3 << 24);
+}
+
+void main() {
+    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
+    if (row >= N) return;
+
+    uint K16 = K >> 4u;
+    uint K_grp = K >> 6u;
+    uint w_base = (w_offset_u32 >> 1u) + row * K16;
+    uint s_base = s_offset_elems + row * K_grp;
+
+    float acc = 0.0;
+    for (uint u = gl_SubgroupInvocationID; u < K16; u += gl_SubgroupSize) {
+        uvec2 p2 = W_packed[w_base + u];
+        uvec4 a4 = X_i8x16[u];
+        float sc = float(sW[s_base + (u >> 2u)]);
+        int d = dotPacked4x8EXT(int(a4.x), pack_lo4_i8(p2.x))
+              + dotPacked4x8EXT(int(a4.y), pack_hi4_i8(p2.x))
+              + dotPacked4x8EXT(int(a4.z), pack_lo4_i8(p2.y))
+              + dotPacked4x8EXT(int(a4.w), pack_hi4_i8(p2.y));
+        acc += float(d) * sc;
+    }
+    float sum = subgroupAdd(acc);
+    if (subgroupElect()) {
+        Y[row] = sum * sX[0];
+    }
+}

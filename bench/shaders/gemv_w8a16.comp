@@ -1,0 +1,48 @@
+#version 460 core
+#extension GL_EXT_bfloat16 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Vectorized Decoder M=1 W8A16 Subgroup GEMV: 8B (uvec2 = 8x int8) per lane -> full 128B cacheline!
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufX { bf16vec4 X[]; };       // [K/4]
+layout(binding = 1, std430) readonly buffer BufW { uvec2 W[]; };          // [N, K/8] (8x int8)
+layout(binding = 2, std430) readonly buffer BufSW { float sW[]; };        // [N]
+layout(binding = 3, std430) writeonly buffer BufY { float Y[]; };
+
+layout(push_constant) uniform PC {
+    uint N;
+    uint K;
+    uint w_offset_vec4; // in units of 4 int8s (so /2 for uvec2)
+    uint s_offset_elems;
+};
+
+void main() {
+    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
+    if (row >= N) return;
+
+    uint K8 = K >> 3u;
+    uint base = (w_offset_vec4 >> 1u) + row * K8;
+    float acc = 0.0;
+    for (uint k = gl_SubgroupInvocationID; k < K8; k += gl_SubgroupSize) {
+        uvec2 w8 = W[base + k];
+        vec4 x0 = vec4(X[(k << 1u) + 0u]);
+        vec4 x1 = vec4(X[(k << 1u) + 1u]);
+        vec4 w0 = vec4(
+            bitfieldExtract(int(w8.x),  0, 8),
+            bitfieldExtract(int(w8.x),  8, 8),
+            bitfieldExtract(int(w8.x), 16, 8),
+            bitfieldExtract(int(w8.x), 24, 8));
+        vec4 w1 = vec4(
+            bitfieldExtract(int(w8.y),  0, 8),
+            bitfieldExtract(int(w8.y),  8, 8),
+            bitfieldExtract(int(w8.y), 16, 8),
+            bitfieldExtract(int(w8.y), 24, 8));
+        acc += dot(x0, w0) + dot(x1, w1);
+    }
+    float sum = subgroupAdd(acc);
+    if (subgroupElect()) {
+        Y[row] = sum * sW[s_offset_elems + row];
+    }
+}
