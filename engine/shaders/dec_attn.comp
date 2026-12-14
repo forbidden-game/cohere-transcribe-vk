@@ -1,0 +1,110 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Single-token (M=1) Exact FP32 GQA / MHA Attention (handles BOTH Self-Attn and Cross-Attn!):
+//   Q: [H_q, D] (contiguous single-token heads, D <= 128)
+//   K: [H_kv, kv_stride, D]
+//   V: [H_kv, kv_stride, D]
+//   Out: [H_q * D]
+// Dispatch: gx = H_q, gy = 1, gz = 1; WG = 128 threads (1 thread per D=128!).
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufQ { float Q[]; };
+layout(binding = 1, std430) readonly  buffer BufK { float K[]; };
+layout(binding = 2, std430) readonly  buffer BufV { float V[]; };
+layout(binding = 3, std430) writeonly buffer BufO { float Out[]; };
+
+layout(push_constant) uniform PC {
+    uint  H_q;
+    uint  H_kv;
+    uint  D;
+    uint  seq_len;    // Self-Attn: pos + 1; Cross-Attn: enc_T
+    uint  kv_stride;  // Self-Attn: max_dec_pos; Cross-Attn: enc_T
+    float scale;      // 1.0 / sqrt(D)
+};
+
+const uint BLOCK_K = 128u;
+shared float s_q[128];
+shared float s_scores[BLOCK_K];
+shared float s_red[32];
+shared float s_new_max;
+shared float s_bsum;
+
+void main() {
+    uint h = gl_WorkGroupID.x;
+    if (h >= H_q) return;
+
+    uint tid = gl_LocalInvocationID.x;
+    uint sg_id = gl_SubgroupID;
+    uint lane = gl_SubgroupInvocationID;
+    uint sg_size = gl_SubgroupSize;
+    uint num_sg = gl_NumSubgroups;
+
+    uint gqa_group = H_q / H_kv;
+    uint kv_h = h / gqa_group;
+    uint kv_head_base = kv_h * kv_stride * D;
+
+    if (tid < D) s_q[tid] = Q[h * D + tid];
+    barrier();
+
+    float out_d = 0.0;
+    float running_max = -3.402823466e+38;
+    float running_sum = 0.0;
+
+    for (uint kb = 0u; kb < seq_len; kb += BLOCK_K) {
+        uint blen = min(BLOCK_K, seq_len - kb);
+
+        for (uint j = sg_id; j < blen; j += num_sg) {
+            uint k_base = kv_head_base + (kb + j) * D;
+            float dot_acc = 0.0;
+            for (uint d = lane; d < D; d += sg_size) {
+                dot_acc += s_q[d] * K[k_base + d];
+            }
+            float total = subgroupAdd(dot_acc);
+            if (subgroupElect()) s_scores[j] = total * scale;
+        }
+        barrier();
+
+        float local_max = (tid < blen) ? s_scores[tid] : -3.402823466e+38;
+        float sg_max = subgroupMax(local_max);
+        if (subgroupElect()) s_red[sg_id] = sg_max;
+        barrier();
+
+        if (tid == 0u) {
+            float bmax = -3.402823466e+38;
+            for (uint s = 0u; s < num_sg; ++s) bmax = max(bmax, s_red[s]);
+            s_new_max = max(running_max, bmax);
+        }
+        barrier();
+        float new_max = s_new_max;
+
+        float p_val = (tid < blen) ? exp(s_scores[tid] - new_max) : 0.0;
+        if (tid < blen) s_scores[tid] = p_val;
+        float sg_sum = subgroupAdd(p_val);
+        if (subgroupElect()) s_red[sg_id] = sg_sum;
+        barrier();
+
+        if (tid == 0u) {
+            float bsum = 0.0;
+            for (uint s = 0u; s < num_sg; ++s) bsum += s_red[s];
+            s_bsum = bsum;
+        }
+        barrier();
+
+        float alpha = (running_sum > 0.0) ? exp(running_max - new_max) : 0.0;
+        out_d *= alpha;
+        running_sum = running_sum * alpha + s_bsum;
+        running_max = new_max;
+
+        if (tid < D) {
+            for (uint j = 0u; j < blen; ++j) {
+                out_d += s_scores[j] * V[kv_head_base + (kb + j) * D + tid];
+            }
+        }
+        barrier();
+    }
+
+    if (tid < D) {
+        Out[h * D + tid] = out_d / running_sum;
+    }
+}

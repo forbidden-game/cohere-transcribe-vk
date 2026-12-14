@@ -1,0 +1,71 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Single-token (M=1) Per-Head RMSNorm + NeoX RoPE + KV-cache scatter at slot `pos`:
+//   Reads  X[H * D] (flat single token)
+//   Writes Cache[(h * max_pos + pos) * D + d]
+// Dispatch: gx = H, gy = 1, gz = 1; WG = 128 threads (D <= 128; Cohere Decoder D = 128).
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX { float X[]; };
+layout(binding = 1, std430) readonly  buffer BufW { float W[]; };     // [D] (dummy if apply_norm==0)
+layout(binding = 2, std430) writeonly buffer BufC { float Cache[]; }; // [H, max_pos, D]
+
+layout(push_constant) uniform PC {
+    uint  H;
+    uint  D;
+    uint  pos;
+    uint  max_pos;
+    uint  apply_norm;
+    uint  apply_rope;
+    float eps;
+    float rope_theta;
+};
+
+shared float s_vec[128];
+shared float s_red[32];
+shared float s_inv_rms;
+
+void main() {
+    uint h = gl_WorkGroupID.x;
+    if (h >= H) return;
+    uint tid = gl_LocalInvocationID.x;
+
+    float v = (tid < D) ? X[h * D + tid] : 0.0;
+
+    if (apply_norm != 0u) {
+        float sq = (tid < D) ? (v * v) : 0.0;
+        float sg_sq = subgroupAdd(sq);
+        if (subgroupElect()) s_red[gl_SubgroupID] = sg_sq;
+        barrier();
+
+        if (tid == 0u) {
+            float tot = 0.0;
+            for (uint s = 0u; s < gl_NumSubgroups; ++s) tot += s_red[s];
+            s_inv_rms = inversesqrt(tot / float(D) + eps);
+        }
+        barrier();
+
+        if (tid < D) v = v * s_inv_rms * W[tid];
+    }
+
+    if (tid < D) s_vec[tid] = v;
+    barrier();
+
+    uint dst_base = (h * max_pos + pos) * D;
+    if (apply_rope != 0u) {
+        uint half_d = D >> 1u;
+        if (tid < half_d) {
+            float x1 = s_vec[tid];
+            float x2 = s_vec[tid + half_d];
+            float inv_freq = pow(rope_theta, -2.0 * float(tid) / float(D));
+            float ang = float(pos) * inv_freq;
+            float c = cos(ang);
+            float s = sin(ang);
+            Cache[dst_base + tid]          = x1 * c - x2 * s;
+            Cache[dst_base + tid + half_d] = x2 * c + x1 * s;
+        }
+    } else if (tid < D) {
+        Cache[dst_base + tid] = s_vec[tid];
+    }
+}

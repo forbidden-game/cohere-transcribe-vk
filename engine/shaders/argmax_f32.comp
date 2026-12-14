@@ -1,0 +1,50 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Single-workgroup parallel GPU Argmax over vocab logits[N] -> Out[0] = best token ID.
+// Avoids reading back 64 KB logits to CPU on every decode step (only 4 bytes readback!).
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufL { float Logits[]; };
+layout(binding = 1, std430) writeonly buffer BufO { uint  OutId[]; };
+
+layout(push_constant) uniform PC {
+    uint N;
+};
+
+shared float s_val[256];
+shared uint  s_idx[256];
+
+void main() {
+    uint tid = gl_LocalInvocationID.x;
+
+    float best_v = -3.402823466e+38;
+    uint  best_i = 0u;
+    for (uint i = tid; i < N; i += 256u) {
+        float v = Logits[i];
+        if (v > best_v) {
+            best_v = v;
+            best_i = i;
+        }
+    }
+
+    s_val[tid] = best_v;
+    s_idx[tid] = best_i;
+    barrier();
+
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (tid < stride) {
+            float ov = s_val[tid + stride];
+            uint  oi = s_idx[tid + stride];
+            if (ov > s_val[tid] || (ov == s_val[tid] && oi < s_idx[tid])) {
+                s_val[tid] = ov;
+                s_idx[tid] = oi;
+            }
+        }
+        barrier();
+    }
+
+    if (tid == 0u) {
+        OutId[0] = s_idx[0];
+    }
+}

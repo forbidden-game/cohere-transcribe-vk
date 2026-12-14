@@ -45,6 +45,12 @@ set(ENGINE_SHADERS
     "${CMAKE_SOURCE_DIR}/engine/shaders/enc_attn.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/glu.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/dw_conv1d_silu.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/embed_f16.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/gemv_w4a8_g32_dp4a.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/gemv_w8a8_dp4a.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/dec_kv_write.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/dec_attn.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/argmax_f32.comp"
 )
 
 set(ENGINE_SPV_HDRS "")
@@ -73,6 +79,8 @@ add_library(ct2vk_core STATIC
     engine/vk/vk_mem.c
     engine/vk/vk_dispatch.c
     engine/model/graph_encoder.c
+    engine/model/graph_decoder.c
+    engine/model/ct2vk_api.c
 )
 add_dependencies(ct2vk_core engine_shaders)
 target_include_directories(ct2vk_core
@@ -103,6 +111,14 @@ else()
     target_compile_options(test_m2 PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic)
 endif()
 target_link_libraries(test_m2 PRIVATE ct2vk_core)
+
+add_executable(test_m3 tests/test_m3.c)
+if(MSVC)
+    target_compile_options(test_m3 PRIVATE /W4 /WX)
+else()
+    target_compile_options(test_m3 PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic)
+endif()
+target_link_libraries(test_m3 PRIVATE ct2vk_core)
 
 # --- Hardware Microbenchmark Suite (bench/) ---
 

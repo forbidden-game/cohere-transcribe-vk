@@ -34,10 +34,10 @@ static uint32_t conv_s2_out_len(uint32_t len) {
     return (len > 0u) ? (((len - 1u) >> 1u) + 1u) : 0u;
 }
 
-static ct2vk_status_t upload_named_tensor(ct2vk_model_t* m,
-                                          VkCommandPool cmd_pool,
-                                          const char* name,
-                                          ct2vk_gpu_tensor_t* out_t) {
+ct2vk_status_t ct2vk_upload_named_tensor(ct2vk_model_t* m,
+                                         VkCommandPool cmd_pool,
+                                         const char* name,
+                                         ct2vk_gpu_tensor_t* out_t) {
     ct2vk_tensor_view_t v;
     if (!ct2vk_file_find_tensor(&m->file, name, &v)) {
         return CT2VK_ERR_BAD_FORMAT;
@@ -87,18 +87,18 @@ ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool
 
     /* 3. Upload pre_encode weights */
     ct2vk_enc_pre_weights_t* pre = &m->enc_pre;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv0.w", &pre->conv0_w)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv0.b", &pre->conv0_b)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv2.w", &pre->conv2_w)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv2.b", &pre->conv2_b)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv3.w", &pre->conv3_w)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv3.b", &pre->conv3_b)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv5.w", &pre->conv5_w)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv5.b", &pre->conv5_b)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv6.w", &pre->conv6_w)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.conv6.b", &pre->conv6_b)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.out.w",   &pre->out_w))   != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.pre.out.b",   &pre->out_b))   != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv0.w", &pre->conv0_w)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv0.b", &pre->conv0_b)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv2.w", &pre->conv2_w)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv2.b", &pre->conv2_b)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv3.w", &pre->conv3_w)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv3.b", &pre->conv3_b)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv5.w", &pre->conv5_w)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv5.b", &pre->conv5_b)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv6.w", &pre->conv6_w)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.conv6.b", &pre->conv6_b)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.out.w",   &pre->out_w))   != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.pre.out.b",   &pre->out_b))   != CT2VK_OK) return st;
 
     /* 4. Upload all Conformer layers */
     uint32_t nl = m->file.hdr.enc_n_layers;
@@ -110,7 +110,7 @@ ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool
         ct2vk_enc_layer_weights_t* l = &m->enc_layers[i];
 #define LOAD_L(field, suffix) do { \
     snprintf(key, sizeof(key), "enc.%u.%s", i, suffix); \
-    if ((st = upload_named_tensor(m, cmd_pool, key, &l->field)) != CT2VK_OK) return st; \
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, key, &l->field)) != CT2VK_OK) return st; \
 } while (0)
         LOAD_L(norm_ff1,    "norm_ff1.w");
         LOAD_L(ff1_gate_w,  "ff1.gate.w");
@@ -147,8 +147,8 @@ ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool
 #undef LOAD_L
     }
 
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.final_norm.w", &m->enc_final_norm)) != CT2VK_OK) return st;
-    if ((st = upload_named_tensor(m, cmd_pool, "enc.bridge.w",     &m->enc_bridge_w))   != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.final_norm.w", &m->enc_final_norm)) != CT2VK_OK) return st;
+    if ((st = ct2vk_upload_named_tensor(m, cmd_pool, "enc.bridge.w",     &m->enc_bridge_w))   != CT2VK_OK) return st;
     return CT2VK_OK;
 }
 
@@ -174,10 +174,11 @@ void ct2vk_encoder_destroy_model(ct2vk_model_t* m) {
     ct2vk_vk_destroy_pipeline(vk, &p->dw_conv1d_silu);
 }
 
-ct2vk_status_t ct2vk_encoder_init_session(ct2vk_session_t* s) {
+ct2vk_status_t ct2vk_session_init_arenas(ct2vk_session_t* s) {
     const ct2vk_model_t* m = s->model;
     const ct2vk_header_t* h = &m->file.hdr;
     ct2vk_enc_arena_t* a = &s->enc_arena;
+    ct2vk_dec_arena_t* d = &s->dec_arena;
 
     uint32_t max_sec = (m->max_audio_sec > 0u) ? m->max_audio_sec : (uint32_t)ceilf(h->max_chunk_sec);
     uint32_t max_samples = max_sec * h->sample_rate;
@@ -186,11 +187,14 @@ ct2vk_status_t ct2vk_encoder_init_session(ct2vk_session_t* s) {
     uint32_t t1_max = conv_s2_out_len(t0_max);
     uint32_t t2_max = conv_s2_out_len(t1_max);
     uint32_t max_T = t2_max + 4u;
+    uint32_t max_dec_pos = 1024u;
+    if (max_dec_pos > h->dec_max_pos) max_dec_pos = h->dec_max_pos;
 
     a->max_mel_frames = max_mel_T;
     a->max_enc_frames = max_T;
+    d->max_dec_pos = max_dec_pos;
 
-    /* Compute static 256B-aligned offsets (persistent base + overlaid union for pre_encode vs Conformer) */
+    /* Compute static 256B-aligned offsets (persistent base + overlaid union for pre_encode / Conformer / Decoder) */
     VkDeviceSize off = 0;
 
     VkDeviceSize sz_x       = align_up256((VkDeviceSize)max_T * h->enc_d_model * sizeof(float));
@@ -227,7 +231,43 @@ ct2vk_status_t ct2vk_encoder_init_session(ct2vk_session_t* s) {
     VkDeviceSize off_tmpe = off_b; off_b += sz_tmpd;
     VkDeviceSize union_b_end = off_b;
 
-    VkDeviceSize total_arena = (union_a_end > union_b_end) ? union_a_end : union_b_end;
+    /* Union C: Decoder KV caches + single-token scratch (overlaps Union A & B, never overlaps enc_out!) */
+    VkDeviceSize off_c = union_base;
+    VkDeviceSize cross_layer_sz = align_up256((VkDeviceSize)h->dec_n_heads * max_T * h->dec_head_dim * sizeof(float));
+    VkDeviceSize self_layer_sz  = align_up256((VkDeviceSize)h->dec_n_kv_heads * max_dec_pos * h->dec_head_dim * sizeof(float));
+    VkDeviceSize sz_ck  = cross_layer_sz * h->dec_n_layers;
+    VkDeviceSize sz_sk  = self_layer_sz  * h->dec_n_layers;
+    VkDeviceSize sz_ei8 = align_up256((VkDeviceSize)max_T * h->dec_d_model * sizeof(int8_t));
+    VkDeviceSize sz_esa = align_up256((VkDeviceSize)max_T * sizeof(float));
+    VkDeviceSize sz_kvt = align_up256((VkDeviceSize)max_T * h->dec_d_model * sizeof(float));
+    VkDeviceSize sz_dx  = align_up256((VkDeviceSize)h->dec_d_model * sizeof(float));
+    VkDeviceSize sz_di8 = align_up256((VkDeviceSize)h->dec_d_ff * sizeof(int8_t));
+    VkDeviceSize sz_dsa = align_up256(sizeof(float));
+    VkDeviceSize sz_dff = align_up256((VkDeviceSize)h->dec_d_ff * sizeof(float));
+    VkDeviceSize sz_log = align_up256((VkDeviceSize)h->vocab_size * sizeof(float));
+    VkDeviceSize sz_arg = align_up256(sizeof(uint32_t));
+
+    VkDeviceSize off_ck   = off_c; off_c += sz_ck;
+    VkDeviceSize off_cv   = off_c; off_c += sz_ck;
+    VkDeviceSize off_sk   = off_c; off_c += sz_sk;
+    VkDeviceSize off_sv   = off_c; off_c += sz_sk;
+    VkDeviceSize off_ei8  = off_c; off_c += sz_ei8;
+    VkDeviceSize off_esa  = off_c; off_c += sz_esa;
+    VkDeviceSize off_kvt  = off_c; off_c += sz_kvt;
+    VkDeviceSize off_dx   = off_c; off_c += sz_dx;
+    VkDeviceSize off_di8  = off_c; off_c += sz_di8;
+    VkDeviceSize off_dsa  = off_c; off_c += sz_dsa;
+    VkDeviceSize off_dta  = off_c; off_c += sz_dff;
+    VkDeviceSize off_dtb  = off_c; off_c += sz_dff;
+    VkDeviceSize off_dtc  = off_c; off_c += sz_dx;
+    VkDeviceSize off_dtd  = off_c; off_c += sz_dx;
+    VkDeviceSize off_log  = off_c; off_c += sz_log;
+    VkDeviceSize off_arg  = off_c; off_c += sz_arg;
+    VkDeviceSize union_c_end = off_c;
+
+    VkDeviceSize total_arena = union_a_end;
+    if (union_b_end > total_arena) total_arena = union_b_end;
+    if (union_c_end > total_arena) total_arena = union_c_end;
 
     ct2vk_status_t st = ct2vk_vk_buf_create(
         &m->vk, total_arena,
@@ -261,20 +301,47 @@ ct2vk_status_t ct2vk_encoder_init_session(ct2vk_session_t* s) {
     a->tmp_d   = (ct2vk_vk_slice_t){b, off_tmpd,    sz_tmpd};
     a->tmp_e   = (ct2vk_vk_slice_t){b, off_tmpe,    sz_tmpd};
 
-    /* 512 descriptor sets per flush slice comfortably covers 6 Conformer layers (~150 dispatches) */
-    st = ct2vk_vk_dispatcher_init(&m->vk, 512u, &s->disp);
+    d->cross_layer_bytes = cross_layer_sz;
+    d->self_layer_bytes  = self_layer_sz;
+    d->cross_k   = (ct2vk_vk_slice_t){b, off_ck,  sz_ck};
+    d->cross_v   = (ct2vk_vk_slice_t){b, off_cv,  sz_ck};
+    d->self_k    = (ct2vk_vk_slice_t){b, off_sk,  sz_sk};
+    d->self_v    = (ct2vk_vk_slice_t){b, off_sv,  sz_sk};
+    d->enc_i8    = (ct2vk_vk_slice_t){b, off_ei8, sz_ei8};
+    d->enc_sa    = (ct2vk_vk_slice_t){b, off_esa, sz_esa};
+    d->kv_tmp    = (ct2vk_vk_slice_t){b, off_kvt, sz_kvt};
+    d->x         = (ct2vk_vk_slice_t){b, off_dx,  sz_dx};
+    d->a_i8      = (ct2vk_vk_slice_t){b, off_di8, sz_di8};
+    d->s_a       = (ct2vk_vk_slice_t){b, off_dsa, sz_dsa};
+    d->tmp_a     = (ct2vk_vk_slice_t){b, off_dta, sz_dff};
+    d->tmp_b     = (ct2vk_vk_slice_t){b, off_dtb, sz_dff};
+    d->tmp_c     = (ct2vk_vk_slice_t){b, off_dtc, sz_dx};
+    d->tmp_d     = (ct2vk_vk_slice_t){b, off_dtd, sz_dx};
+    d->logits    = (ct2vk_vk_slice_t){b, off_log, sz_log};
+    d->argmax_id = (ct2vk_vk_slice_t){b, off_arg, sz_arg};
+
+    /* 1280 descriptor sets fits 6-token Decoder prompt prefill in a single command buffer */
+    st = ct2vk_vk_dispatcher_init(&m->vk, 1280u, &s->disp);
     if (st != CT2VK_OK) {
-        ct2vk_encoder_destroy_session(s);
+        ct2vk_session_destroy_arenas(s);
         return st;
     }
     return CT2VK_OK;
 }
 
-void ct2vk_encoder_destroy_session(ct2vk_session_t* s) {
+void ct2vk_session_destroy_arenas(ct2vk_session_t* s) {
     if (!s || !s->model) return;
     ct2vk_vk_dispatcher_destroy(&s->model->vk, &s->disp);
     ct2vk_vk_buf_destroy(&s->model->vk, &s->io_staging);
     ct2vk_vk_buf_destroy(&s->model->vk, &s->arena_buf);
+}
+
+ct2vk_status_t ct2vk_encoder_init_session(ct2vk_session_t* s) {
+    return ct2vk_session_init_arenas(s);
+}
+
+void ct2vk_encoder_destroy_session(ct2vk_session_t* s) {
+    ct2vk_session_destroy_arenas(s);
 }
 
 /* Dispatch either Q4_G32_N8 DP4A GEMM (from a_i8/s_a) or F16_REF GEMM (from f32_in). */

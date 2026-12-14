@@ -1,0 +1,41 @@
+#version 460 core
+#extension GL_EXT_integer_dot_product : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Production Decoder M=1 W8A8 Per-Channel DP4A Subgroup GEMV (used for LM Head [16384, 1024]).
+// Each lane loads uvec4 (16B = 16x int8) -> 4x DP4A per iteration!
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX  { uvec4 X_i8x16[]; }; // [K/16]
+layout(binding = 1, std430) readonly  buffer BufSX { float sX[]; };      // [1]
+layout(binding = 2, std430) readonly  buffer BufW  { uvec4 W_i8x16[]; }; // [N, K/16]
+layout(binding = 3, std430) readonly  buffer BufSW { float sW[]; };      // [N]
+layout(binding = 4, std430) writeonly buffer BufY  { float Y[]; };       // [N]
+
+layout(push_constant) uniform PC {
+    uint N;
+    uint K;
+};
+
+void main() {
+    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
+    if (row >= N) return;
+
+    uint K16 = K >> 4u;
+    uint w_base = row * K16;
+
+    int acc = 0;
+    for (uint u = gl_SubgroupInvocationID; u < K16; u += gl_SubgroupSize) {
+        uvec4 w4 = W_i8x16[w_base + u];
+        uvec4 a4 = X_i8x16[u];
+        acc += dotPacked4x8EXT(int(a4.x), int(w4.x))
+             + dotPacked4x8EXT(int(a4.y), int(w4.y))
+             + dotPacked4x8EXT(int(a4.z), int(w4.z))
+             + dotPacked4x8EXT(int(a4.w), int(w4.w));
+    }
+
+    int sum = subgroupAdd(acc);
+    if (subgroupElect()) {
+        Y[row] = float(sum) * sX[0] * sW[row];
+    }
+}

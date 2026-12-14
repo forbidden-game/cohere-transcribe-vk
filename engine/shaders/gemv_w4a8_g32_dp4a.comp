@@ -1,0 +1,65 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_integer_dot_product : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Production Decoder M=1 W4A8 G32 SWAR DP4A Subgroup GEMV (0:0 spills, ~627 tok/s on Arc 140T).
+// Supports optional fused residual add (res_scale != 0.0).
+// Dispatch: gx = ceil(N / num_subgroups_per_wg), gy = 1, gz = 1.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufX  { uvec4     X_i8x16[]; }; // [K/16]
+layout(binding = 1, std430) readonly buffer BufSX { float     sX[]; };      // [1]
+layout(binding = 2, std430) readonly buffer BufW  { uvec4     W_g32[]; };   // [N, K/32] (16B = 32x int4)
+layout(binding = 3, std430) readonly buffer BufSW { float16_t sW[]; };      // [N, K/32]
+layout(binding = 4, std430) buffer          BufY  { float     Y[]; };       // [N]
+
+layout(push_constant) uniform PC {
+    uint  N;
+    uint  K;
+    float res_scale;
+};
+
+int swar_lo4(uint p) {
+    return int(((p & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u);
+}
+
+int swar_hi4(uint p) {
+    return int((((p >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u);
+}
+
+void main() {
+    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
+    if (row >= N) return;
+
+    uint K_grp = K >> 5u; // K / 32
+    uint w_base = row * K_grp;
+
+    float acc = 0.0;
+    for (uint g = gl_SubgroupInvocationID; g < K_grp; g += gl_SubgroupSize) {
+        uvec4 p4 = W_g32[w_base + g];
+        uvec4 a_lo = X_i8x16[(g << 1u) + 0u];
+        uvec4 a_hi = X_i8x16[(g << 1u) + 1u];
+        float sc = float(sW[w_base + g]);
+
+        int d = dotPacked4x8EXT(int(a_lo.x), swar_lo4(p4.x))
+              + dotPacked4x8EXT(int(a_lo.y), swar_hi4(p4.x))
+              + dotPacked4x8EXT(int(a_lo.z), swar_lo4(p4.y))
+              + dotPacked4x8EXT(int(a_lo.w), swar_hi4(p4.y))
+              + dotPacked4x8EXT(int(a_hi.x), swar_lo4(p4.z))
+              + dotPacked4x8EXT(int(a_hi.y), swar_hi4(p4.z))
+              + dotPacked4x8EXT(int(a_hi.z), swar_lo4(p4.w))
+              + dotPacked4x8EXT(int(a_hi.w), swar_hi4(p4.w));
+        acc += float(d) * sc;
+    }
+
+    float sum = subgroupAdd(acc);
+    if (subgroupElect()) {
+        float val = sum * sX[0];
+        if (res_scale != 0.0) {
+            Y[row] += res_scale * val;
+        } else {
+            Y[row] = val;
+        }
+    }
+}

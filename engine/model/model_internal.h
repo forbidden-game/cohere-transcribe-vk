@@ -63,19 +63,48 @@ typedef struct {
     ct2vk_vk_pipeline_t dw_conv1d_silu;
 } ct2vk_enc_pipelines_t;
 
+typedef struct {
+    ct2vk_gpu_tensor_t sa_norm;
+    ct2vk_gpu_tensor_t sa_q_norm, sa_k_norm;
+    ct2vk_gpu_tensor_t sa_q_w, sa_k_w, sa_v_w, sa_o_w;
+
+    ct2vk_gpu_tensor_t ca_norm;
+    ct2vk_gpu_tensor_t ca_q_norm, ca_k_norm;
+    ct2vk_gpu_tensor_t ca_q_w, ca_k_w, ca_v_w, ca_o_w;
+
+    ct2vk_gpu_tensor_t ffn_norm;
+    ct2vk_gpu_tensor_t ffn_gate_w, ffn_up_w, ffn_down_w;
+} ct2vk_dec_layer_weights_t;
+
+typedef struct {
+    ct2vk_vk_pipeline_t embed_f16;
+    ct2vk_vk_pipeline_t gemv_w4a8_g32;
+    ct2vk_vk_pipeline_t gemv_w8a8;
+    ct2vk_vk_pipeline_t dec_kv_write;
+    ct2vk_vk_pipeline_t dec_attn;
+    ct2vk_vk_pipeline_t argmax_f32;
+    uint32_t            gemv_rows_per_wg;
+} ct2vk_dec_pipelines_t;
+
 struct ct2vk_model {
-    ct2vk_file_t              file;
-    ct2vk_vk_ctx_t            vk;
-    ct2vk_vk_weight_pool_t    wpool;
-    ct2vk_enc_pipelines_t     enc_pipes;
+    ct2vk_file_t               file;
+    ct2vk_vk_ctx_t             vk;
+    ct2vk_vk_weight_pool_t     wpool;
+    ct2vk_enc_pipelines_t      enc_pipes;
+    ct2vk_dec_pipelines_t      dec_pipes;
 
-    ct2vk_enc_pre_weights_t   enc_pre;
+    ct2vk_enc_pre_weights_t    enc_pre;
     ct2vk_enc_layer_weights_t* enc_layers;
-    ct2vk_gpu_tensor_t        enc_final_norm;
-    ct2vk_gpu_tensor_t        enc_bridge_w;
-    ct2vk_vk_slice_t          dummy_slice;
+    ct2vk_gpu_tensor_t         enc_final_norm;
+    ct2vk_gpu_tensor_t         enc_bridge_w;
 
-    uint32_t                  max_audio_sec;
+    ct2vk_gpu_tensor_t         dec_embed_w;
+    ct2vk_dec_layer_weights_t* dec_layers;
+    ct2vk_gpu_tensor_t         dec_final_norm;
+    ct2vk_gpu_tensor_t         dec_lm_head_w;
+
+    ct2vk_vk_slice_t           dummy_slice;
+    uint32_t                   max_audio_sec;
 };
 
 typedef struct {
@@ -101,20 +130,72 @@ typedef struct {
     uint32_t         max_enc_frames;
 } ct2vk_enc_arena_t;
 
+typedef struct {
+    /* Union region C: Decoder KV caches & single-token scratch (overlaps pre_a/Conformer scratch, never enc_out!) */
+    ct2vk_vk_slice_t cross_k;    /* [dec_n_layers, dec_n_heads, max_T, head_dim] F32 */
+    ct2vk_vk_slice_t cross_v;    /* [dec_n_layers, dec_n_heads, max_T, head_dim] F32 */
+    ct2vk_vk_slice_t self_k;     /* [dec_n_layers, dec_n_kv_heads, max_dec_pos, head_dim] F32 */
+    ct2vk_vk_slice_t self_v;     /* [dec_n_layers, dec_n_kv_heads, max_dec_pos, head_dim] F32 */
+
+    /* Cross-KV precompute scratch */
+    ct2vk_vk_slice_t enc_i8;     /* [max_T, dec_d_model] I8 */
+    ct2vk_vk_slice_t enc_sa;     /* [max_T] F32 */
+    ct2vk_vk_slice_t kv_tmp;     /* [max_T, dec_d_model] F32 */
+
+    /* Per-token M=1 scratch */
+    ct2vk_vk_slice_t x;          /* [dec_d_model] F32 */
+    ct2vk_vk_slice_t a_i8;       /* [dec_d_ff] I8 */
+    ct2vk_vk_slice_t s_a;        /* [1] F32 */
+    ct2vk_vk_slice_t tmp_a;      /* [dec_d_ff] F32 */
+    ct2vk_vk_slice_t tmp_b;      /* [dec_d_ff] F32 */
+    ct2vk_vk_slice_t tmp_c;      /* [dec_d_model] F32 */
+    ct2vk_vk_slice_t tmp_d;      /* [dec_d_model] F32 */
+    ct2vk_vk_slice_t logits;     /* [vocab_size] F32 */
+    ct2vk_vk_slice_t argmax_id;  /* [1] U32 */
+
+    uint32_t         max_dec_pos;
+    VkDeviceSize     cross_layer_bytes;
+    VkDeviceSize     self_layer_bytes;
+} ct2vk_dec_arena_t;
+
 struct ct2vk_session {
     ct2vk_model_t*        model;
     ct2vk_vk_dispatcher_t disp;
     ct2vk_vk_buf_t        arena_buf;
     ct2vk_vk_buf_t        io_staging; /* Non-empty only on discrete GPUs */
     ct2vk_enc_arena_t     enc_arena;
+    ct2vk_dec_arena_t     dec_arena;
 };
 
-/* Encoder internal API (used by M2 parity tests and M3 full transcription API). */
+/* Shared weight upload helper (implemented in graph_encoder.c). */
+ct2vk_status_t ct2vk_upload_named_tensor(ct2vk_model_t* m,
+                                         VkCommandPool cmd_pool,
+                                         const char* name,
+                                         ct2vk_gpu_tensor_t* out_t);
+
+/* Encoder & Decoder internal lifecycle */
 ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool);
 void           ct2vk_encoder_destroy_model(ct2vk_model_t* m);
 
+ct2vk_status_t ct2vk_decoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool);
+void           ct2vk_decoder_destroy_model(ct2vk_model_t* m);
+
+ct2vk_status_t ct2vk_session_init_arenas(ct2vk_session_t* s);
+void           ct2vk_session_destroy_arenas(ct2vk_session_t* s);
+
+/* Legacy M2 wrappers kept as thin aliases for tests/test_m2.c */
 ct2vk_status_t ct2vk_encoder_init_session(ct2vk_session_t* s);
 void           ct2vk_encoder_destroy_session(ct2vk_session_t* s);
+
+/* Run full autoregressive greedy decode from enc_out [enc_T, dec_d_model] already in arena. */
+ct2vk_status_t ct2vk_decoder_generate(ct2vk_session_t* s,
+                                      uint32_t enc_T,
+                                      const uint32_t* prompt_ids,
+                                      uint32_t prompt_len,
+                                      uint32_t max_new_tokens,
+                                      uint32_t* out_tokens,
+                                      uint32_t* out_count,
+                                      double* out_decode_ms);
 
 /*
  * Run Encoder on normalized log-mel spectrogram [total_frames, n_mels].

@@ -1,0 +1,19 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// F16 Embedding Lookup: Out[d] = float(Embed[token_id * D + d]).
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufE { float16_t Embed[]; };
+layout(binding = 1, std430) writeonly buffer BufY { float     Out[]; };
+
+layout(push_constant) uniform PC {
+    uint token_id;
+    uint D;
+};
+
+void main() {
+    uint d = gl_GlobalInvocationID.x;
+    if (d >= D) return;
+    Out[d] = float(Embed[token_id * D + d]);
+}
