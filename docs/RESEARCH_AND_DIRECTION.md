@@ -1,7 +1,8 @@
 # Project Direction, Measured Findings & Next-Session Handoff
 
 > **Date:** 2026-12-14  
-> **Scope of this document:** Records the overall project direction, all **verified hardware & model measurements** collected so far, and the **open architectural questions** intentionally left undecided for discussion in the next session.
+> **Superseded by:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (v1 architecture decisions locked and verified via `W4A8_G32` benchmarks & 11-clip accuracy check).  
+> **Scope of this document:** Historical record of the initial hardware & model measurements and open questions prior to locking v1 architecture.
 
 ---
 
