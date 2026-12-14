@@ -1,0 +1,19 @@
+[Unit]
+Description=cohere-transcribe-vk local Vulkan 1.3 ASR service
+After=graphical-session.target
+
+[Service]
+Type=simple
+# Adjust binary and model path to match your local install location:
+ExecStart=%h/.local/bin/ct2vk serve \
+    --model %h/.local/share/ct2vk/cohere-transcribe-2.0-q4g32.ct2vk \
+    --host 127.0.0.1 \
+    --port 8178 \
+    --uds %t/ct2vk.sock \
+    --idle-unload-sec 600
+Restart=on-failure
+RestartSec=3
+MemoryHigh=3G
+
+[Install]
+WantedBy=default.target

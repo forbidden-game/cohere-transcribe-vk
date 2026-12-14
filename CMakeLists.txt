@@ -83,6 +83,7 @@ add_library(ct2vk_core STATIC
     engine/model/ct2vk_api.c
 )
 add_dependencies(ct2vk_core engine_shaders)
+set_target_properties(ct2vk_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(ct2vk_core
     PUBLIC  "${CMAKE_SOURCE_DIR}/include"
     PRIVATE "${CMAKE_SOURCE_DIR}/engine" "${VULKAN_INCLUDE_DIR}" "${GEN_SPV_DIR}"
@@ -90,9 +91,52 @@ target_include_directories(ct2vk_core
 if(MSVC)
     target_compile_options(ct2vk_core PRIVATE /W4 /WX)
 else()
-    target_compile_options(ct2vk_core PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic)
+    target_compile_options(ct2vk_core PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic -fvisibility=hidden)
     target_link_libraries(ct2vk_core PUBLIC "${VULKAN_LIB}" m pthread)
 endif()
+
+# Shared C ABI library (libct2vk.so / ct2vk.dll) exporting strictly CT2VK_API symbols
+add_library(ct2vk_shared SHARED
+    ${CT2VK_PAL_SRC}
+    engine/format/sha256.c
+    engine/format/ct2vk_file.c
+    engine/audio/wav.c
+    engine/audio/chunker.c
+    engine/audio/mel.c
+    engine/tokenizer/spm.c
+    engine/vk/vk_ctx.c
+    engine/vk/vk_mem.c
+    engine/vk/vk_dispatch.c
+    engine/model/graph_encoder.c
+    engine/model/graph_decoder.c
+    engine/model/ct2vk_api.c
+)
+add_dependencies(ct2vk_shared engine_shaders)
+set_target_properties(ct2vk_shared PROPERTIES OUTPUT_NAME ct2vk VERSION 0.1.0 SOVERSION 0)
+target_compile_definitions(ct2vk_shared PRIVATE CT2VK_BUILD_SHARED)
+target_include_directories(ct2vk_shared
+    PUBLIC  "${CMAKE_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_SOURCE_DIR}/engine" "${VULKAN_INCLUDE_DIR}" "${GEN_SPV_DIR}"
+)
+if(MSVC)
+    target_compile_options(ct2vk_shared PRIVATE /W4 /WX)
+else()
+    target_compile_options(ct2vk_shared PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic -fvisibility=hidden)
+    target_link_libraries(ct2vk_shared PUBLIC "${VULKAN_LIB}" m pthread)
+endif()
+
+# Standalone zero-dependency CLI & local service binary
+add_executable(ct2vk
+    cli/main.c
+    cli/server.c
+)
+target_include_directories(ct2vk PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/engine")
+if(MSVC)
+    target_compile_options(ct2vk PRIVATE /W4 /WX)
+else()
+    target_compile_options(ct2vk PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic)
+endif()
+target_link_libraries(ct2vk PRIVATE ct2vk_core)
 
 add_executable(test_m1 tests/test_m1.c)
 target_include_directories(test_m1 PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/engine")
