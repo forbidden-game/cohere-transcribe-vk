@@ -1,0 +1,1771 @@
+[
+  {
+    "name": "BF16_reference",
+    "est_gb": 4.295,
+    "zh_cer": 0.058823529411764705,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03389830508474576,
+    "drift_vs_bf16": 0.0,
+    "start_mae_ms": 0.0,
+    "end_mae_ms": 0.0,
+    "p95_ms": 0.0,
+    "f1_10ms": 1.0,
+    "f1_20ms": 1.0,
+    "f1_50ms": 1.0,
+    "align_fails": 0
+  },
+  {
+    "name": "W8A16_all_core",
+    "est_gb": 2.198,
+    "eval_sec": 89.8,
+    "zh_cer": 0.058823529411764705,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03389830508474576,
+    "drift_vs_bf16": 0.0,
+    "start_mae_ms": 0.1242236024844694,
+    "end_mae_ms": 0.2149068322981431,
+    "p95_ms": 2.7142857142856798,
+    "f1_10ms": 0.9813664596273293,
+    "f1_20ms": 1.0,
+    "f1_50ms": 1.0,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.19999999999999574,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 0.8695652173912858,
+          "end_mae_ms": 1.304347826087006,
+          "p95_ms": 18.99999999999976,
+          "f1_10ms": 0.8695652173913043,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W8A8_naive_enc",
+    "est_gb": 2.198,
+    "eval_sec": 97.9,
+    "zh_cer": 0.058823529411764705,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03389830508474576,
+    "drift_vs_bf16": 0.0,
+    "start_mae_ms": 1.0783988957901962,
+    "end_mae_ms": 0.9069703243616294,
+    "p95_ms": 15.571428571428402,
+    "f1_10ms": 0.9626363008971704,
+    "f1_20ms": 0.9812698412698413,
+    "f1_50ms": 0.9812698412698413,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 1.7999999999999972,
+          "end_mae_ms": 0.5999999999999517,
+          "p95_ms": 9.999999999998987,
+          "f1_10ms": 0.98,
+          "f1_20ms": 0.98,
+          "f1_50ms": 0.98,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 4.444444444444448,
+          "end_mae_ms": 4.444444444444448,
+          "p95_ms": 80.00000000000007,
+          "f1_10ms": 0.8888888888888888,
+          "f1_20ms": 0.8888888888888888,
+          "f1_50ms": 0.8888888888888888,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 1.3043478260869288,
+          "end_mae_ms": 1.304347826087006,
+          "p95_ms": 18.99999999999976,
+          "f1_10ms": 0.8695652173913043,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W8A8_protect_down",
+    "est_gb": 2.198,
+    "eval_sec": 76.1,
+    "zh_cer": 0.058823529411764705,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03389830508474576,
+    "drift_vs_bf16": 0.0,
+    "start_mae_ms": 0.8212560386473395,
+    "end_mae_ms": 0.8783988957902015,
+    "p95_ms": 14.14285714285712,
+    "f1_10ms": 0.9654934437543135,
+    "f1_20ms": 0.9841269841269842,
+    "f1_50ms": 0.9841269841269842,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.39999999999995595,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 4.444444444444448,
+          "end_mae_ms": 4.444444444444448,
+          "p95_ms": 80.00000000000007,
+          "f1_10ms": 0.8888888888888888,
+          "f1_20ms": 0.8888888888888888,
+          "f1_50ms": 0.8888888888888888,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 1.3043478260869288,
+          "end_mae_ms": 1.304347826087006,
+          "p95_ms": 18.99999999999976,
+          "f1_10ms": 0.8695652173913043,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W8A8_smooth_swiglu",
+    "est_gb": 2.198,
+    "eval_sec": 82.1,
+    "zh_cer": 0.058823529411764705,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03389830508474576,
+    "drift_vs_bf16": 0.0,
+    "start_mae_ms": 0.4720496894409888,
+    "end_mae_ms": 1.672049689440996,
+    "p95_ms": 11.571428571428394,
+    "f1_10ms": 0.9606521739130436,
+    "f1_20ms": 0.9792857142857143,
+    "f1_50ms": 0.9792857142857143,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 1.999999999999993,
+          "end_mae_ms": 0.39999999999995595,
+          "p95_ms": 9.999999999998987,
+          "f1_10ms": 0.98,
+          "f1_20ms": 0.98,
+          "f1_50ms": 0.98,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 1.3043478260869288,
+          "end_mae_ms": 1.304347826087006,
+          "p95_ms": 18.99999999999976,
+          "f1_10ms": 0.8695652173913043,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 10.000000000000009,
+          "p95_ms": 52.0,
+          "f1_10ms": 0.875,
+          "f1_20ms": 0.875,
+          "f1_50ms": 0.875,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W6_G64_all_core",
+    "est_gb": 1.733,
+    "eval_sec": 71.9,
+    "zh_cer": 0.08823529411764706,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03954802259887006,
+    "drift_vs_bf16": 0.00558659217877095,
+    "start_mae_ms": 1.643478260869562,
+    "end_mae_ms": 2.0230700976042693,
+    "p95_ms": 10.142857142857109,
+    "f1_10ms": 0.956706595681751,
+    "f1_20ms": 0.9753401360544218,
+    "f1_50ms": 0.9753401360544218,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.19999999999999574,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 12.857142857142879,
+          "p95_ms": 0.0,
+          "f1_10ms": 0.9523809523809523,
+          "f1_20ms": 0.9523809523809523,
+          "f1_50ms": 0.9523809523809523,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户与额",
+        "err_rate": 0.08333333333333333,
+        "drift_vs_bf16": 0.08333333333333333,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 1.3043478260869288,
+          "end_mae_ms": 1.304347826087006,
+          "p95_ms": 18.99999999999976,
+          "f1_10ms": 0.8695652173913043,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 10.000000000000009,
+          "end_mae_ms": 0.0,
+          "p95_ms": 52.0,
+          "f1_10ms": 0.875,
+          "f1_20ms": 0.875,
+          "f1_50ms": 0.875,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W5_G64_all_core",
+    "est_gb": 1.471,
+    "eval_sec": 63.8,
+    "zh_cer": 0.08823529411764706,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03954802259887006,
+    "drift_vs_bf16": 0.00558659217877095,
+    "start_mae_ms": 1.8021887015675877,
+    "end_mae_ms": 0.37361727299616654,
+    "p95_ms": 12.99999999999979,
+    "f1_10ms": 0.9482298136645964,
+    "f1_20ms": 0.9821428571428571,
+    "f1_50ms": 0.9821428571428571,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.3999999999999915,
+          "end_mae_ms": 0.3999999999999737,
+          "p95_ms": 9.999999999998987,
+          "f1_10ms": 0.98,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.47619047619046606,
+          "end_mae_ms": 0.47619047619046606,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户与额",
+        "err_rate": 0.08333333333333333,
+        "drift_vs_bf16": 0.08333333333333333,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 1.7391304347826488,
+          "end_mae_ms": 1.739130434782726,
+          "p95_ms": 18.99999999999976,
+          "f1_10ms": 0.782608695652174,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 10.000000000000009,
+          "end_mae_ms": 0.0,
+          "p95_ms": 52.0,
+          "f1_10ms": 0.875,
+          "f1_20ms": 0.875,
+          "f1_50ms": 0.875,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W4_G64_dec_only",
+    "est_gb": 4.096,
+    "eval_sec": 53.5,
+    "zh_cer": 0.08823529411764706,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03954802259887006,
+    "drift_vs_bf16": 0.00558659217877095,
+    "start_mae_ms": 0.0,
+    "end_mae_ms": 0.0,
+    "p95_ms": 0.0,
+    "f1_10ms": 1.0,
+    "f1_20ms": 1.0,
+    "f1_50ms": 1.0,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户与额",
+        "err_rate": 0.08333333333333333,
+        "drift_vs_bf16": 0.08333333333333333,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W4_G64_all_RTN",
+    "est_gb": 1.208,
+    "eval_sec": 78.0,
+    "zh_cer": 0.08823529411764706,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03954802259887006,
+    "drift_vs_bf16": 0.00558659217877095,
+    "start_mae_ms": 4.727201025337662,
+    "end_mae_ms": 1.6079463669525895,
+    "p95_ms": 32.42857142857148,
+    "f1_10ms": 0.8646150054224587,
+    "f1_20ms": 0.9331331953071083,
+    "f1_50ms": 0.9331331953071083,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 1.999999999999993,
+          "end_mae_ms": 0.6000000000000227,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 0.96,
+          "f1_20ms": 0.98,
+          "f1_50ms": 0.98,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 4.444444444444448,
+          "end_mae_ms": 4.444444444444448,
+          "p95_ms": 80.00000000000007,
+          "f1_10ms": 0.8888888888888888,
+          "f1_20ms": 0.8888888888888888,
+          "f1_50ms": 0.8888888888888888,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户与额",
+        "err_rate": 0.08333333333333333,
+        "drift_vs_bf16": 0.08333333333333333,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 1.42857142857143,
+          "end_mae_ms": 1.42857142857143,
+          "p95_ms": 10.000000000000009,
+          "f1_10ms": 0.7142857142857143,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 5.217391304347792,
+          "end_mae_ms": 4.782608695652226,
+          "p95_ms": 47.000000000000554,
+          "f1_10ms": 0.7391304347826086,
+          "f1_20ms": 0.9130434782608695,
+          "f1_50ms": 0.9130434782608695,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 19.999999999999964,
+          "end_mae_ms": 0.0,
+          "p95_ms": 79.99999999999991,
+          "f1_10ms": 0.75,
+          "f1_20ms": 0.75,
+          "f1_50ms": 0.75,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W4_G32_all_RTN",
+    "est_gb": 1.274,
+    "eval_sec": 75.9,
+    "zh_cer": 0.058823529411764705,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03389830508474576,
+    "drift_vs_bf16": 0.0,
+    "start_mae_ms": 3.8773538400867573,
+    "end_mae_ms": 3.2583456571034426,
+    "p95_ms": 29.857142857142957,
+    "f1_10ms": 0.8710869565217391,
+    "f1_20ms": 0.9362511091393078,
+    "f1_50ms": 0.9362511091393078,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 1.999999999999993,
+          "end_mae_ms": 0.6000000000000405,
+          "p95_ms": 10.000000000000275,
+          "f1_10ms": 0.94,
+          "f1_20ms": 0.98,
+          "f1_50ms": 0.98,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.47619047619046606,
+          "end_mae_ms": 12.857142857142879,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 0.9523809523809523,
+          "f1_20ms": 0.9523809523809523,
+          "f1_50ms": 0.9523809523809523,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 8.888888888888896,
+          "end_mae_ms": 4.444444444444448,
+          "p95_ms": 80.00000000000007,
+          "f1_10ms": 0.8333333333333334,
+          "f1_20ms": 0.8333333333333334,
+          "f1_50ms": 0.8333333333333334,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 1.42857142857143,
+          "end_mae_ms": 1.42857142857143,
+          "p95_ms": 10.000000000000009,
+          "f1_10ms": 0.7142857142857143,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 4.347826086956506,
+          "end_mae_ms": 3.4782608695652977,
+          "p95_ms": 47.000000000000554,
+          "f1_10ms": 0.782608695652174,
+          "f1_20ms": 0.9130434782608695,
+          "f1_50ms": 0.9130434782608695,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 10.000000000000009,
+          "end_mae_ms": 0.0,
+          "p95_ms": 52.0,
+          "f1_10ms": 0.875,
+          "f1_20ms": 0.875,
+          "f1_50ms": 0.875,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W4_G64_all_MSEclip",
+    "est_gb": 1.208,
+    "eval_sec": 122.6,
+    "zh_cer": 0.11764705882352941,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.04519774011299435,
+    "drift_vs_bf16": 0.0111731843575419,
+    "start_mae_ms": 2.341457162575171,
+    "end_mae_ms": 0.9128857340037546,
+    "p95_ms": 23.14285714285706,
+    "f1_10ms": 0.9572015182884748,
+    "f1_20ms": 0.9662698412698413,
+    "f1_50ms": 0.9662698412698413,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.5999999999999872,
+          "end_mae_ms": 0.600000000000005,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 0.98,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.47619047619046606,
+          "end_mae_ms": 0.47619047619046606,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 4.444444444444448,
+          "end_mae_ms": 4.444444444444448,
+          "p95_ms": 80.00000000000007,
+          "f1_10ms": 0.8888888888888888,
+          "f1_20ms": 0.8888888888888888,
+          "f1_50ms": 0.8888888888888888,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户与儿",
+        "err_rate": 0.16666666666666666,
+        "drift_vs_bf16": 0.16666666666666666,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 0.8695652173912858,
+          "end_mae_ms": 0.869565217391363,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 0.9565217391304348,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 10.000000000000009,
+          "end_mae_ms": 0.0,
+          "p95_ms": 52.0,
+          "f1_10ms": 0.875,
+          "f1_20ms": 0.875,
+          "f1_50ms": 0.875,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "W4_G64_FFN_W8_Attn",
+    "est_gb": 1.496,
+    "eval_sec": 118.0,
+    "zh_cer": 0.11764705882352941,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.04519774011299435,
+    "drift_vs_bf16": 0.0111731843575419,
+    "start_mae_ms": 3.7680567879325553,
+    "end_mae_ms": 0.5155871044069873,
+    "p95_ms": 15.71428571428587,
+    "f1_10ms": 0.9081898846495119,
+    "f1_20ms": 0.9580745341614907,
+    "f1_50ms": 0.9580745341614907,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.5999999999999872,
+          "end_mae_ms": 0.40000000000000924,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 0.98,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.47619047619046606,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户与儿",
+        "err_rate": 0.16666666666666666,
+        "drift_vs_bf16": 0.16666666666666666,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 1.42857142857143,
+          "end_mae_ms": 1.42857142857143,
+          "p95_ms": 10.000000000000009,
+          "f1_10ms": 0.7142857142857143,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 4.347826086956506,
+          "end_mae_ms": 1.304347826087006,
+          "p95_ms": 10.000000000001386,
+          "f1_10ms": 0.9130434782608695,
+          "f1_20ms": 0.9565217391304348,
+          "f1_50ms": 0.9565217391304348,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 19.999999999999964,
+          "end_mae_ms": 0.0,
+          "p95_ms": 79.99999999999991,
+          "f1_10ms": 0.75,
+          "f1_20ms": 0.75,
+          "f1_50ms": 0.75,
+          "failed": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "MixB_L0_23_W8_L24_47_W4FFN_DecW4",
+    "est_gb": 1.829,
+    "eval_sec": 94.4,
+    "zh_cer": 0.08823529411764706,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.03954802259887006,
+    "drift_vs_bf16": 0.00558659217877095,
+    "start_mae_ms": 0.1922508133688217,
+    "end_mae_ms": 2.0802129547471204,
+    "p95_ms": 4.1428571428570775,
+    "f1_10ms": 0.9745637385388939,
+    "f1_20ms": 0.9931972789115646,
+    "f1_50ms": 0.9931972789115646,
+    "align_fails": 0,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 50,
+          "n_hyp": 50,
+          "matched": 50,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.39999999999995595,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_official_bcn",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 21,
+          "n_hyp": 21,
+          "matched": 21,
+          "start_mae_ms": 0.47619047619046606,
+          "end_mae_ms": 12.857142857142879,
+          "p95_ms": 9.999999999999787,
+          "f1_10ms": 0.9523809523809523,
+          "f1_20ms": 0.9523809523809523,
+          "f1_50ms": 0.9523809523809523,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_med_1",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 18,
+          "n_hyp": 18,
+          "matched": 18,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_short_1",
+        "pred_text": "我想查询我目前的账户与额",
+        "err_rate": 0.08333333333333333,
+        "drift_vs_bf16": 0.08333333333333333,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "en_short_1",
+        "pred_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 7,
+          "n_hyp": 7,
+          "matched": 7,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "mixed_zh_en",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 23,
+          "n_hyp": 23,
+          "matched": 23,
+          "start_mae_ms": 0.8695652173912858,
+          "end_mae_ms": 1.304347826087006,
+          "p95_ms": 18.99999999999976,
+          "f1_10ms": 0.8695652173913043,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      },
+      {
+        "id": "zh_noisy_10db",
+        "pred_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "align": {
+          "n_ref": 8,
+          "n_hyp": 8,
+          "matched": 8,
+          "start_mae_ms": 0.0,
+          "end_mae_ms": 0.0,
+          "p95_ms": 0.0,
+          "f1_10ms": 1.0,
+          "f1_20ms": 1.0,
+          "f1_50ms": 1.0,
+          "failed": false
+        }
+      }
+    ]
+  }
+]

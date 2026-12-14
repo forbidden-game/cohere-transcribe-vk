@@ -1,0 +1,3612 @@
+[
+  {
+    "id": "en_official_fleurs",
+    "path": "data/eval_clips/en_official_fleurs.wav",
+    "lang": "en",
+    "category": "en_clean",
+    "duration_s": 29.3,
+    "ref_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+    "source": "https://huggingface.co/datasets/hf-internal-testing/dummy-audio-samples/resolve/main/fleurs_en_us_test_0346.wav",
+    "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+    "err_rate": 0.0,
+    "edits": 0,
+    "ref_len": 50,
+    "cpu_bf16_sec": 44.714,
+    "enc_frames": 367,
+    "l8_norm": 3701.563720703125,
+    "l24_norm": 7014.86767578125,
+    "l48_norm": 74.78948211669922,
+    "free_chunks": [
+      {
+        "text": "Their",
+        "timestamp": [
+          0.98,
+          1.14
+        ]
+      },
+      {
+        "text": "thermal",
+        "timestamp": [
+          1.14,
+          1.58
+        ]
+      },
+      {
+        "text": "behavior",
+        "timestamp": [
+          1.58,
+          2.37
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          2.76,
+          2.92
+        ]
+      },
+      {
+        "text": "not",
+        "timestamp": [
+          2.92,
+          3.23
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.23,
+          3.36
+        ]
+      },
+      {
+        "text": "steady",
+        "timestamp": [
+          3.36,
+          3.84
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.86,
+          4.05
+        ]
+      },
+      {
+        "text": "large",
+        "timestamp": [
+          4.05,
+          4.48
+        ]
+      },
+      {
+        "text": "caves",
+        "timestamp": [
+          4.5,
+          4.91
+        ]
+      },
+      {
+        "text": "on",
+        "timestamp": [
+          4.91,
+          5.09
+        ]
+      },
+      {
+        "text": "Earth",
+        "timestamp": [
+          5.09,
+          5.35
+        ]
+      },
+      {
+        "text": "that",
+        "timestamp": [
+          5.47,
+          5.65
+        ]
+      },
+      {
+        "text": "often",
+        "timestamp": [
+          5.65,
+          5.96
+        ]
+      },
+      {
+        "text": "maintain",
+        "timestamp": [
+          5.97,
+          6.48
+        ]
+      },
+      {
+        "text": "a",
+        "timestamp": [
+          6.53,
+          6.59
+        ]
+      },
+      {
+        "text": "fairly",
+        "timestamp": [
+          6.59,
+          7.02
+        ]
+      },
+      {
+        "text": "constant",
+        "timestamp": [
+          7.02,
+          7.56
+        ]
+      },
+      {
+        "text": "temperature,",
+        "timestamp": [
+          7.56,
+          8.19
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          9.13,
+          9.32
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          9.32,
+          9.52
+        ]
+      },
+      {
+        "text": "consistent",
+        "timestamp": [
+          9.52,
+          10.21
+        ]
+      },
+      {
+        "text": "with",
+        "timestamp": [
+          10.21,
+          10.39
+        ]
+      },
+      {
+        "text": "these",
+        "timestamp": [
+          10.39,
+          10.73
+        ]
+      },
+      {
+        "text": "being",
+        "timestamp": [
+          10.73,
+          11.15
+        ]
+      },
+      {
+        "text": "deep",
+        "timestamp": [
+          11.15,
+          11.48
+        ]
+      },
+      {
+        "text": "holes",
+        "timestamp": [
+          11.52,
+          11.97
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          11.99,
+          12.1
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          12.1,
+          12.19
+        ]
+      },
+      {
+        "text": "ground,",
+        "timestamp": [
+          12.19,
+          12.68
+        ]
+      },
+      {
+        "text": "said",
+        "timestamp": [
+          13.04,
+          13.47
+        ]
+      },
+      {
+        "text": "Glenn",
+        "timestamp": [
+          13.53,
+          13.87
+        ]
+      },
+      {
+        "text": "Cushing",
+        "timestamp": [
+          13.87,
+          14.44
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          14.51,
+          14.6
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          14.61,
+          14.68
+        ]
+      },
+      {
+        "text": "United",
+        "timestamp": [
+          14.68,
+          15.08
+        ]
+      },
+      {
+        "text": "States",
+        "timestamp": [
+          15.09,
+          15.5
+        ]
+      },
+      {
+        "text": "Geological",
+        "timestamp": [
+          15.69,
+          16.42
+        ]
+      },
+      {
+        "text": "Survey",
+        "timestamp": [
+          16.42,
+          17.06
+        ]
+      },
+      {
+        "text": "Astrogeology",
+        "timestamp": [
+          17.57,
+          19.14
+        ]
+      },
+      {
+        "text": "Team",
+        "timestamp": [
+          19.23,
+          19.74
+        ]
+      },
+      {
+        "text": "and",
+        "timestamp": [
+          20.36,
+          20.64
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          20.64,
+          20.82
+        ]
+      },
+      {
+        "text": "Northern",
+        "timestamp": [
+          20.82,
+          21.38
+        ]
+      },
+      {
+        "text": "Arizona",
+        "timestamp": [
+          22.08,
+          22.88
+        ]
+      },
+      {
+        "text": "University",
+        "timestamp": [
+          22.95,
+          23.7
+        ]
+      },
+      {
+        "text": "located",
+        "timestamp": [
+          24.28,
+          25.01
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          25.1,
+          25.27
+        ]
+      },
+      {
+        "text": "Flagstaff,",
+        "timestamp": [
+          25.27,
+          26.18
+        ]
+      },
+      {
+        "text": "Arizona.",
+        "timestamp": [
+          26.5,
+          27.25
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "Their",
+        "timestamp": [
+          0.98,
+          1.14
+        ]
+      },
+      {
+        "text": "thermal",
+        "timestamp": [
+          1.14,
+          1.58
+        ]
+      },
+      {
+        "text": "behavior",
+        "timestamp": [
+          1.58,
+          2.37
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          2.76,
+          2.92
+        ]
+      },
+      {
+        "text": "not",
+        "timestamp": [
+          2.92,
+          3.23
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.23,
+          3.36
+        ]
+      },
+      {
+        "text": "steady",
+        "timestamp": [
+          3.36,
+          3.84
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.86,
+          4.05
+        ]
+      },
+      {
+        "text": "large",
+        "timestamp": [
+          4.05,
+          4.48
+        ]
+      },
+      {
+        "text": "caves",
+        "timestamp": [
+          4.5,
+          4.91
+        ]
+      },
+      {
+        "text": "on",
+        "timestamp": [
+          4.91,
+          5.09
+        ]
+      },
+      {
+        "text": "Earth",
+        "timestamp": [
+          5.09,
+          5.35
+        ]
+      },
+      {
+        "text": "that",
+        "timestamp": [
+          5.47,
+          5.65
+        ]
+      },
+      {
+        "text": "often",
+        "timestamp": [
+          5.65,
+          5.96
+        ]
+      },
+      {
+        "text": "maintain",
+        "timestamp": [
+          5.97,
+          6.48
+        ]
+      },
+      {
+        "text": "a",
+        "timestamp": [
+          6.53,
+          6.59
+        ]
+      },
+      {
+        "text": "fairly",
+        "timestamp": [
+          6.59,
+          7.02
+        ]
+      },
+      {
+        "text": "constant",
+        "timestamp": [
+          7.02,
+          7.56
+        ]
+      },
+      {
+        "text": "temperature,",
+        "timestamp": [
+          7.56,
+          8.19
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          9.13,
+          9.32
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          9.32,
+          9.52
+        ]
+      },
+      {
+        "text": "consistent",
+        "timestamp": [
+          9.52,
+          10.21
+        ]
+      },
+      {
+        "text": "with",
+        "timestamp": [
+          10.21,
+          10.39
+        ]
+      },
+      {
+        "text": "these",
+        "timestamp": [
+          10.39,
+          10.73
+        ]
+      },
+      {
+        "text": "being",
+        "timestamp": [
+          10.73,
+          11.15
+        ]
+      },
+      {
+        "text": "deep",
+        "timestamp": [
+          11.15,
+          11.48
+        ]
+      },
+      {
+        "text": "holes",
+        "timestamp": [
+          11.52,
+          11.97
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          11.99,
+          12.1
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          12.1,
+          12.19
+        ]
+      },
+      {
+        "text": "ground,",
+        "timestamp": [
+          12.19,
+          12.68
+        ]
+      },
+      {
+        "text": "said",
+        "timestamp": [
+          13.04,
+          13.47
+        ]
+      },
+      {
+        "text": "Glenn",
+        "timestamp": [
+          13.53,
+          13.87
+        ]
+      },
+      {
+        "text": "Cushing",
+        "timestamp": [
+          13.87,
+          14.44
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          14.51,
+          14.6
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          14.61,
+          14.68
+        ]
+      },
+      {
+        "text": "United",
+        "timestamp": [
+          14.68,
+          15.08
+        ]
+      },
+      {
+        "text": "States",
+        "timestamp": [
+          15.09,
+          15.5
+        ]
+      },
+      {
+        "text": "Geological",
+        "timestamp": [
+          15.69,
+          16.42
+        ]
+      },
+      {
+        "text": "Survey",
+        "timestamp": [
+          16.42,
+          17.06
+        ]
+      },
+      {
+        "text": "Astrogeology",
+        "timestamp": [
+          17.57,
+          19.14
+        ]
+      },
+      {
+        "text": "Team",
+        "timestamp": [
+          19.23,
+          19.74
+        ]
+      },
+      {
+        "text": "and",
+        "timestamp": [
+          20.36,
+          20.64
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          20.64,
+          20.82
+        ]
+      },
+      {
+        "text": "Northern",
+        "timestamp": [
+          20.82,
+          21.38
+        ]
+      },
+      {
+        "text": "Arizona",
+        "timestamp": [
+          22.08,
+          22.88
+        ]
+      },
+      {
+        "text": "University",
+        "timestamp": [
+          22.95,
+          23.7
+        ]
+      },
+      {
+        "text": "located",
+        "timestamp": [
+          24.28,
+          25.01
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          25.1,
+          25.27
+        ]
+      },
+      {
+        "text": "Flagstaff,",
+        "timestamp": [
+          25.27,
+          26.18
+        ]
+      },
+      {
+        "text": "Arizona.",
+        "timestamp": [
+          26.5,
+          27.25
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "en_official_bcn",
+    "path": "data/eval_clips/en_official_bcn.wav",
+    "lang": "en",
+    "category": "en_clean",
+    "duration_s": 11.04,
+    "ref_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+    "source": "https://huggingface.co/datasets/hf-internal-testing/dummy-audio-samples/resolve/main/bcn_weather.mp3",
+    "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+    "err_rate": 0.0,
+    "edits": 0,
+    "ref_len": 21,
+    "cpu_bf16_sec": 17.726,
+    "enc_frames": 139,
+    "l8_norm": 3662.6357421875,
+    "l24_norm": 6971.9130859375,
+    "l48_norm": 45.51215362548828,
+    "free_chunks": [
+      {
+        "text": "Yesterday",
+        "timestamp": [
+          0.93,
+          1.52
+        ]
+      },
+      {
+        "text": "it",
+        "timestamp": [
+          1.52,
+          1.62
+        ]
+      },
+      {
+        "text": "was,",
+        "timestamp": [
+          1.62,
+          2.0
+        ]
+      },
+      {
+        "text": "uh,",
+        "timestamp": [
+          2.0,
+          2.17
+        ]
+      },
+      {
+        "text": "35",
+        "timestamp": [
+          2.17,
+          2.64
+        ]
+      },
+      {
+        "text": "degrees",
+        "timestamp": [
+          2.64,
+          3.02
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          3.02,
+          3.11
+        ]
+      },
+      {
+        "text": "Barcelona,",
+        "timestamp": [
+          3.11,
+          3.72
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          3.83,
+          4.0
+        ]
+      },
+      {
+        "text": "today",
+        "timestamp": [
+          4.0,
+          4.48
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          4.92,
+          5.0
+        ]
+      },
+      {
+        "text": "temperature",
+        "timestamp": [
+          5.0,
+          5.45
+        ]
+      },
+      {
+        "text": "will",
+        "timestamp": [
+          5.45,
+          5.58
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          5.58,
+          5.64
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          6.21,
+          6.32
+        ]
+      },
+      {
+        "text": "down",
+        "timestamp": [
+          6.32,
+          6.61
+        ]
+      },
+      {
+        "text": "to",
+        "timestamp": [
+          6.62,
+          6.98
+        ]
+      },
+      {
+        "text": "minus,",
+        "timestamp": [
+          7.89,
+          8.5
+        ]
+      },
+      {
+        "text": "uh,",
+        "timestamp": [
+          8.5,
+          8.66
+        ]
+      },
+      {
+        "text": "20",
+        "timestamp": [
+          8.71,
+          9.03
+        ]
+      },
+      {
+        "text": "degrees.",
+        "timestamp": [
+          9.03,
+          9.5
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "Yesterday",
+        "timestamp": [
+          0.93,
+          1.52
+        ]
+      },
+      {
+        "text": "it",
+        "timestamp": [
+          1.52,
+          1.62
+        ]
+      },
+      {
+        "text": "was,",
+        "timestamp": [
+          1.62,
+          2.0
+        ]
+      },
+      {
+        "text": "uh,",
+        "timestamp": [
+          2.0,
+          2.17
+        ]
+      },
+      {
+        "text": "35",
+        "timestamp": [
+          2.17,
+          2.64
+        ]
+      },
+      {
+        "text": "degrees",
+        "timestamp": [
+          2.64,
+          3.02
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          3.02,
+          3.11
+        ]
+      },
+      {
+        "text": "Barcelona,",
+        "timestamp": [
+          3.11,
+          3.72
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          3.83,
+          4.0
+        ]
+      },
+      {
+        "text": "today",
+        "timestamp": [
+          4.0,
+          4.48
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          4.92,
+          5.0
+        ]
+      },
+      {
+        "text": "temperature",
+        "timestamp": [
+          5.0,
+          5.45
+        ]
+      },
+      {
+        "text": "will",
+        "timestamp": [
+          5.45,
+          5.58
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          5.58,
+          5.64
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          6.21,
+          6.32
+        ]
+      },
+      {
+        "text": "down",
+        "timestamp": [
+          6.32,
+          6.61
+        ]
+      },
+      {
+        "text": "to",
+        "timestamp": [
+          6.62,
+          6.98
+        ]
+      },
+      {
+        "text": "minus,",
+        "timestamp": [
+          7.89,
+          8.5
+        ]
+      },
+      {
+        "text": "uh,",
+        "timestamp": [
+          8.5,
+          8.66
+        ]
+      },
+      {
+        "text": "20",
+        "timestamp": [
+          8.71,
+          9.03
+        ]
+      },
+      {
+        "text": "degrees.",
+        "timestamp": [
+          9.03,
+          9.5
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "zh_med_1",
+    "path": "data/eval_clips/zh_med_1.wav",
+    "lang": "zh",
+    "category": "zh_clean",
+    "duration_s": 7.77,
+    "ref_text": "你好我想要了解一下我的银行账户余额有多少谢谢",
+    "source": "PolyAI/minds14/zh-CN#0",
+    "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+    "err_rate": 0.09090909090909091,
+    "edits": 2,
+    "ref_len": 22,
+    "cpu_bf16_sec": 9.476,
+    "enc_frames": 98,
+    "l8_norm": 3494.46533203125,
+    "l24_norm": 6819.892578125,
+    "l48_norm": 45.84579849243164,
+    "free_chunks": [
+      {
+        "text": "你",
+        "timestamp": [
+          1.6,
+          1.68
+        ]
+      },
+      {
+        "text": "好",
+        "timestamp": [
+          1.68,
+          2.0
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          2.0,
+          2.08
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          2.08,
+          2.24
+        ]
+      },
+      {
+        "text": "要",
+        "timestamp": [
+          2.24,
+          2.32
+        ]
+      },
+      {
+        "text": "了",
+        "timestamp": [
+          2.32,
+          2.56
+        ]
+      },
+      {
+        "text": "解",
+        "timestamp": [
+          2.56,
+          2.72
+        ]
+      },
+      {
+        "text": "一",
+        "timestamp": [
+          2.72,
+          2.8
+        ]
+      },
+      {
+        "text": "下",
+        "timestamp": [
+          2.8,
+          3.12
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          3.12,
+          3.28
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          3.28,
+          3.52
+        ]
+      },
+      {
+        "text": "行",
+        "timestamp": [
+          3.52,
+          3.92
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          4.32,
+          4.4
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          4.4,
+          4.56
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          4.56,
+          4.88
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          4.88,
+          5.12
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          5.12,
+          5.52
+        ]
+      },
+      {
+        "text": "呃",
+        "timestamp": [
+          5.84,
+          6.48
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.8,
+          6.96
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.96,
+          7.2
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "你",
+        "timestamp": [
+          1.6,
+          1.68
+        ]
+      },
+      {
+        "text": "好",
+        "timestamp": [
+          1.68,
+          2.0
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          2.0,
+          2.08
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          2.08,
+          2.24
+        ]
+      },
+      {
+        "text": "要",
+        "timestamp": [
+          2.24,
+          2.32
+        ]
+      },
+      {
+        "text": "了",
+        "timestamp": [
+          2.32,
+          2.56
+        ]
+      },
+      {
+        "text": "解",
+        "timestamp": [
+          2.56,
+          2.72
+        ]
+      },
+      {
+        "text": "一",
+        "timestamp": [
+          2.72,
+          2.8
+        ]
+      },
+      {
+        "text": "下",
+        "timestamp": [
+          2.8,
+          3.12
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          3.12,
+          3.28
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          3.28,
+          3.52
+        ]
+      },
+      {
+        "text": "行",
+        "timestamp": [
+          3.52,
+          3.92
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          4.4,
+          4.56
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          4.56,
+          4.88
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          4.88,
+          5.12
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          5.12,
+          5.52
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.8,
+          6.96
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.96,
+          7.2
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "zh_short_1",
+    "path": "data/eval_clips/zh_short_1.wav",
+    "lang": "zh",
+    "category": "zh_clean",
+    "duration_s": 4.78,
+    "ref_text": "我想查询我目前的账户余额",
+    "source": "PolyAI/minds14/zh-CN#1",
+    "pred_text": "我想查询我目前的账户余额",
+    "err_rate": 0.0,
+    "edits": 0,
+    "ref_len": 12,
+    "cpu_bf16_sec": 5.535,
+    "enc_frames": 60,
+    "l8_norm": 3515.114990234375,
+    "l24_norm": 6830.8916015625,
+    "l48_norm": 28.393857955932617,
+    "free_chunks": [
+      {
+        "text": "我",
+        "timestamp": [
+          0.8,
+          0.96
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          0.96,
+          1.28
+        ]
+      },
+      {
+        "text": "查",
+        "timestamp": [
+          1.28,
+          1.52
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          1.84,
+          2.0
+        ]
+      },
+      {
+        "text": "目",
+        "timestamp": [
+          2.0,
+          2.24
+        ]
+      },
+      {
+        "text": "前",
+        "timestamp": [
+          2.24,
+          2.48
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          2.48,
+          2.8
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          3.6,
+          3.76
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "我",
+        "timestamp": [
+          0.8,
+          0.96
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          0.96,
+          1.28
+        ]
+      },
+      {
+        "text": "查",
+        "timestamp": [
+          1.28,
+          1.52
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          1.84,
+          2.0
+        ]
+      },
+      {
+        "text": "目",
+        "timestamp": [
+          2.0,
+          2.24
+        ]
+      },
+      {
+        "text": "前",
+        "timestamp": [
+          2.24,
+          2.48
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          2.48,
+          2.8
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          3.6,
+          3.76
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "zh_short_2",
+    "path": "data/eval_clips/zh_short_2.wav",
+    "lang": "zh",
+    "category": "zh_clean",
+    "duration_s": 4.27,
+    "ref_text": "我的账户还有多少钱呢",
+    "source": "PolyAI/minds14/zh-CN#2",
+    "pred_text": "我的账户还有多少钱呢?",
+    "err_rate": 0.0,
+    "edits": 0,
+    "ref_len": 10,
+    "cpu_bf16_sec": 4.35,
+    "enc_frames": 54,
+    "l8_norm": 4069.195556640625,
+    "l24_norm": 8065.52099609375,
+    "l48_norm": 35.44194793701172,
+    "free_chunks": [
+      {
+        "text": "我",
+        "timestamp": [
+          1.68,
+          1.76
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          1.76,
+          1.92
+        ]
+      },
+      {
+        "text": "还",
+        "timestamp": [
+          2.32,
+          2.48
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          2.48,
+          2.56
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          2.56,
+          2.8
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          2.8,
+          3.04
+        ]
+      },
+      {
+        "text": "钱",
+        "timestamp": [
+          3.04,
+          3.28
+        ]
+      },
+      {
+        "text": "呢",
+        "timestamp": [
+          3.28,
+          3.6
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "我",
+        "timestamp": [
+          1.68,
+          1.76
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          1.76,
+          1.92
+        ]
+      },
+      {
+        "text": "还",
+        "timestamp": [
+          2.32,
+          2.48
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          2.48,
+          2.56
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          2.56,
+          2.8
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          2.8,
+          3.04
+        ]
+      },
+      {
+        "text": "钱",
+        "timestamp": [
+          3.04,
+          3.28
+        ]
+      },
+      {
+        "text": "呢",
+        "timestamp": [
+          3.28,
+          3.6
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "zh_med_2",
+    "path": "data/eval_clips/zh_med_2.wav",
+    "lang": "zh",
+    "category": "zh_clean",
+    "duration_s": 11.69,
+    "ref_text": "两次我的账户有儿",
+    "source": "PolyAI/minds14/zh-CN#20",
+    "pred_text": "想是我的账户友儿。",
+    "err_rate": 0.375,
+    "edits": 3,
+    "ref_len": 8,
+    "cpu_bf16_sec": 11.989,
+    "enc_frames": 147,
+    "l8_norm": 4132.955078125,
+    "l24_norm": 8329.1171875,
+    "l48_norm": 63.02532196044922,
+    "free_chunks": [
+      {
+        "text": "想",
+        "timestamp": [
+          7.84,
+          8.08
+        ]
+      },
+      {
+        "text": "是",
+        "timestamp": [
+          8.08,
+          8.64
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          8.88,
+          9.2
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          9.28,
+          9.52
+        ]
+      },
+      {
+        "text": "友",
+        "timestamp": [
+          10.32,
+          10.48
+        ]
+      },
+      {
+        "text": "儿",
+        "timestamp": [
+          10.48,
+          10.8
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "两",
+        "timestamp": [
+          7.84,
+          8.08
+        ]
+      },
+      {
+        "text": "次",
+        "timestamp": [
+          8.08,
+          8.64
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          8.88,
+          9.2
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          9.28,
+          9.52
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          10.32,
+          10.48
+        ]
+      },
+      {
+        "text": "儿",
+        "timestamp": [
+          10.48,
+          10.8
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "en_short_1",
+    "path": "data/eval_clips/en_short_1.wav",
+    "lang": "en",
+    "category": "en_clean",
+    "duration_s": 3.24,
+    "ref_text": "how do I start a joint account",
+    "source": "PolyAI/minds14/en-US#3",
+    "pred_text": "How do I start a joint account?",
+    "err_rate": 0.0,
+    "edits": 0,
+    "ref_len": 7,
+    "cpu_bf16_sec": 5.395,
+    "enc_frames": 41,
+    "l8_norm": 3429.9365234375,
+    "l24_norm": 6684.59716796875,
+    "l48_norm": 30.101587295532227,
+    "free_chunks": [
+      {
+        "text": "How",
+        "timestamp": [
+          0.85,
+          1.06
+        ]
+      },
+      {
+        "text": "do",
+        "timestamp": [
+          1.06,
+          1.19
+        ]
+      },
+      {
+        "text": "I",
+        "timestamp": [
+          1.19,
+          1.31
+        ]
+      },
+      {
+        "text": "start",
+        "timestamp": [
+          1.31,
+          1.65
+        ]
+      },
+      {
+        "text": "a",
+        "timestamp": [
+          1.65,
+          1.74
+        ]
+      },
+      {
+        "text": "joint",
+        "timestamp": [
+          1.74,
+          2.04
+        ]
+      },
+      {
+        "text": "account?",
+        "timestamp": [
+          2.04,
+          2.5
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "how",
+        "timestamp": [
+          0.85,
+          1.06
+        ]
+      },
+      {
+        "text": "do",
+        "timestamp": [
+          1.06,
+          1.19
+        ]
+      },
+      {
+        "text": "I",
+        "timestamp": [
+          1.19,
+          1.31
+        ]
+      },
+      {
+        "text": "start",
+        "timestamp": [
+          1.31,
+          1.65
+        ]
+      },
+      {
+        "text": "a",
+        "timestamp": [
+          1.65,
+          1.74
+        ]
+      },
+      {
+        "text": "joint",
+        "timestamp": [
+          1.74,
+          2.04
+        ]
+      },
+      {
+        "text": "account",
+        "timestamp": [
+          2.04,
+          2.5
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "zh_long_concat",
+    "path": "data/eval_clips/zh_long_concat.wav",
+    "lang": "zh",
+    "category": "zh_long",
+    "duration_s": 29.55,
+    "ref_text": "你好我想要了解一下我的银行账户余额有多少谢谢我想查询我目前的账户余额我的账户还有多少钱呢两次我的账户有儿",
+    "source": "concat_zh",
+    "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+    "err_rate": 0.09615384615384616,
+    "edits": 5,
+    "ref_len": 52,
+    "cpu_bf16_sec": 39.856,
+    "enc_frames": 370,
+    "l8_norm": 5160.2470703125,
+    "l24_norm": 11052.0849609375,
+    "l48_norm": 96.12870788574219,
+    "free_chunks": [
+      {
+        "text": "你",
+        "timestamp": [
+          1.6,
+          1.68
+        ]
+      },
+      {
+        "text": "好",
+        "timestamp": [
+          1.68,
+          2.0
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          2.0,
+          2.08
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          2.08,
+          2.24
+        ]
+      },
+      {
+        "text": "要",
+        "timestamp": [
+          2.24,
+          2.32
+        ]
+      },
+      {
+        "text": "了",
+        "timestamp": [
+          2.32,
+          2.56
+        ]
+      },
+      {
+        "text": "解",
+        "timestamp": [
+          2.56,
+          2.72
+        ]
+      },
+      {
+        "text": "一",
+        "timestamp": [
+          2.72,
+          2.8
+        ]
+      },
+      {
+        "text": "下",
+        "timestamp": [
+          2.8,
+          3.12
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          3.12,
+          3.29
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          3.29,
+          3.52
+        ]
+      },
+      {
+        "text": "行",
+        "timestamp": [
+          3.52,
+          3.92
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          4.32,
+          4.4
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          4.4,
+          4.56
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          4.56,
+          4.88
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          4.89,
+          5.12
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          5.12,
+          5.52
+        ]
+      },
+      {
+        "text": "呃",
+        "timestamp": [
+          5.84,
+          6.48
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.8,
+          6.96
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.96,
+          7.2
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          8.88,
+          9.12
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          9.12,
+          9.36
+        ]
+      },
+      {
+        "text": "查",
+        "timestamp": [
+          9.36,
+          9.68
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          10.0,
+          10.16
+        ]
+      },
+      {
+        "text": "目",
+        "timestamp": [
+          10.16,
+          10.39
+        ]
+      },
+      {
+        "text": "前",
+        "timestamp": [
+          10.39,
+          10.64
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          10.64,
+          10.96
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          11.68,
+          11.92
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          14.88,
+          15.04
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          15.04,
+          15.2
+        ]
+      },
+      {
+        "text": "还",
+        "timestamp": [
+          15.52,
+          15.68
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          15.68,
+          15.76
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          15.76,
+          15.84
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          15.84,
+          16.24
+        ]
+      },
+      {
+        "text": "钱",
+        "timestamp": [
+          16.24,
+          16.56
+        ]
+      },
+      {
+        "text": "呢",
+        "timestamp": [
+          16.56,
+          16.88
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          25.68,
+          25.92
+        ]
+      },
+      {
+        "text": "是",
+        "timestamp": [
+          26.0,
+          26.4
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          26.73,
+          27.12
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          27.12,
+          27.36
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          28.16,
+          28.4
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "你",
+        "timestamp": [
+          1.6,
+          1.68
+        ]
+      },
+      {
+        "text": "好",
+        "timestamp": [
+          1.68,
+          2.0
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          2.0,
+          2.08
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          2.08,
+          2.24
+        ]
+      },
+      {
+        "text": "要",
+        "timestamp": [
+          2.24,
+          2.32
+        ]
+      },
+      {
+        "text": "了",
+        "timestamp": [
+          2.32,
+          2.56
+        ]
+      },
+      {
+        "text": "解",
+        "timestamp": [
+          2.56,
+          2.72
+        ]
+      },
+      {
+        "text": "一",
+        "timestamp": [
+          2.72,
+          2.8
+        ]
+      },
+      {
+        "text": "下",
+        "timestamp": [
+          2.8,
+          3.12
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          3.12,
+          3.29
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          3.29,
+          3.52
+        ]
+      },
+      {
+        "text": "行",
+        "timestamp": [
+          3.52,
+          3.92
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          4.4,
+          4.56
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          4.56,
+          4.88
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          4.89,
+          5.12
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          5.12,
+          5.52
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.8,
+          6.96
+        ]
+      },
+      {
+        "text": "谢",
+        "timestamp": [
+          6.96,
+          7.2
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          8.88,
+          9.12
+        ]
+      },
+      {
+        "text": "想",
+        "timestamp": [
+          9.12,
+          9.36
+        ]
+      },
+      {
+        "text": "查",
+        "timestamp": [
+          9.36,
+          9.68
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          10.0,
+          10.16
+        ]
+      },
+      {
+        "text": "目",
+        "timestamp": [
+          10.16,
+          10.39
+        ]
+      },
+      {
+        "text": "前",
+        "timestamp": [
+          10.39,
+          10.64
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          10.64,
+          10.96
+        ]
+      },
+      {
+        "text": "余",
+        "timestamp": [
+          11.68,
+          11.92
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          14.88,
+          15.04
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          15.04,
+          15.2
+        ]
+      },
+      {
+        "text": "还",
+        "timestamp": [
+          15.52,
+          15.68
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          15.68,
+          15.76
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          15.76,
+          15.84
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          15.84,
+          16.24
+        ]
+      },
+      {
+        "text": "钱",
+        "timestamp": [
+          16.24,
+          16.56
+        ]
+      },
+      {
+        "text": "呢",
+        "timestamp": [
+          16.56,
+          16.88
+        ]
+      },
+      {
+        "text": "两",
+        "timestamp": [
+          25.68,
+          25.92
+        ]
+      },
+      {
+        "text": "次",
+        "timestamp": [
+          26.0,
+          26.4
+        ]
+      },
+      {
+        "text": "我",
+        "timestamp": [
+          26.73,
+          27.12
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          27.12,
+          27.36
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          28.16,
+          28.4
+        ]
+      },
+      {
+        "text": "儿",
+        "timestamp": [
+          28.4,
+          28.64
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "mixed_zh_en",
+    "path": "data/eval_clips/mixed_zh_en.wav",
+    "lang": null,
+    "category": "code_switch",
+    "duration_s": 24.28,
+    "ref_text": "你好我想要了解一下我的银行账户余额有多少谢谢 Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees. 我想查询我目前的账户余额",
+    "source": "splice_zh_en",
+    "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+    "err_rate": 0.07272727272727272,
+    "edits": 4,
+    "ref_len": 55,
+    "cpu_bf16_sec": 32.831,
+    "enc_frames": 304,
+    "l8_norm": 3667.322021484375,
+    "l24_norm": 6989.06591796875,
+    "l48_norm": 79.82259368896484,
+    "free_chunks": [
+      {
+        "text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday",
+        "timestamp": [
+          1.6,
+          9.6
+        ]
+      },
+      {
+        "text": "it",
+        "timestamp": [
+          9.6,
+          9.75
+        ]
+      },
+      {
+        "text": "was",
+        "timestamp": [
+          9.75,
+          10.1
+        ]
+      },
+      {
+        "text": "35",
+        "timestamp": [
+          10.3,
+          10.74
+        ]
+      },
+      {
+        "text": "degrees",
+        "timestamp": [
+          10.74,
+          11.13
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          11.13,
+          11.2
+        ]
+      },
+      {
+        "text": "Barcelona,",
+        "timestamp": [
+          11.2,
+          11.84
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          11.92,
+          12.08
+        ]
+      },
+      {
+        "text": "today",
+        "timestamp": [
+          12.1,
+          12.64
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          13.04,
+          13.12
+        ]
+      },
+      {
+        "text": "temperature",
+        "timestamp": [
+          13.12,
+          13.58
+        ]
+      },
+      {
+        "text": "will",
+        "timestamp": [
+          13.6,
+          13.68
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          13.76,
+          14.0
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          14.32,
+          14.41
+        ]
+      },
+      {
+        "text": "down",
+        "timestamp": [
+          14.41,
+          14.72
+        ]
+      },
+      {
+        "text": "to",
+        "timestamp": [
+          14.72,
+          15.04
+        ]
+      },
+      {
+        "text": "minus",
+        "timestamp": [
+          16.0,
+          16.63
+        ]
+      },
+      {
+        "text": "20",
+        "timestamp": [
+          16.8,
+          17.14
+        ]
+      },
+      {
+        "text": "degrees.",
+        "timestamp": [
+          17.14,
+          17.6
+        ]
+      },
+      {
+        "text": "我想查询我目前的账户余额。",
+        "timestamp": [
+          20.24,
+          23.6
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "你好我想要了解一下我的银行账户余额有多少谢谢",
+        "timestamp": [
+          1.6,
+          7.2
+        ]
+      },
+      {
+        "text": "Yesterday",
+        "timestamp": [
+          9.04,
+          9.6
+        ]
+      },
+      {
+        "text": "it",
+        "timestamp": [
+          9.6,
+          9.75
+        ]
+      },
+      {
+        "text": "was,",
+        "timestamp": [
+          9.75,
+          10.1
+        ]
+      },
+      {
+        "text": "uh,",
+        "timestamp": [
+          10.1,
+          10.3
+        ]
+      },
+      {
+        "text": "35",
+        "timestamp": [
+          10.3,
+          10.74
+        ]
+      },
+      {
+        "text": "degrees",
+        "timestamp": [
+          10.74,
+          11.13
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          11.13,
+          11.2
+        ]
+      },
+      {
+        "text": "Barcelona,",
+        "timestamp": [
+          11.2,
+          11.84
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          11.92,
+          12.08
+        ]
+      },
+      {
+        "text": "today",
+        "timestamp": [
+          12.1,
+          12.64
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          13.04,
+          13.12
+        ]
+      },
+      {
+        "text": "temperature",
+        "timestamp": [
+          13.12,
+          13.58
+        ]
+      },
+      {
+        "text": "will",
+        "timestamp": [
+          13.6,
+          13.68
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          13.76,
+          14.0
+        ]
+      },
+      {
+        "text": "go",
+        "timestamp": [
+          14.32,
+          14.41
+        ]
+      },
+      {
+        "text": "down",
+        "timestamp": [
+          14.41,
+          14.72
+        ]
+      },
+      {
+        "text": "to",
+        "timestamp": [
+          14.72,
+          15.04
+        ]
+      },
+      {
+        "text": "minus,",
+        "timestamp": [
+          16.0,
+          16.63
+        ]
+      },
+      {
+        "text": "uh,",
+        "timestamp": [
+          16.64,
+          16.8
+        ]
+      },
+      {
+        "text": "20",
+        "timestamp": [
+          16.8,
+          17.14
+        ]
+      },
+      {
+        "text": "degrees.",
+        "timestamp": [
+          17.14,
+          17.6
+        ]
+      },
+      {
+        "text": "我想查询我目前的账户余额",
+        "timestamp": [
+          20.24,
+          23.6
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "zh_noisy_10db",
+    "path": "data/eval_clips/zh_noisy_10db.wav",
+    "lang": "zh",
+    "category": "zh_noisy",
+    "duration_s": 4.27,
+    "ref_text": "我的账户还有多少钱呢",
+    "source": "noisy_10db_zh",
+    "pred_text": "我的账户还有多少钱呢?",
+    "err_rate": 0.0,
+    "edits": 0,
+    "ref_len": 10,
+    "cpu_bf16_sec": 6.835,
+    "enc_frames": 54,
+    "l8_norm": 3238.186767578125,
+    "l24_norm": 6534.6767578125,
+    "l48_norm": 35.59431838989258,
+    "free_chunks": [
+      {
+        "text": "我",
+        "timestamp": [
+          1.68,
+          1.76
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          1.76,
+          1.92
+        ]
+      },
+      {
+        "text": "还",
+        "timestamp": [
+          2.32,
+          2.4
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          2.48,
+          2.56
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          2.56,
+          2.8
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          2.8,
+          2.96
+        ]
+      },
+      {
+        "text": "钱",
+        "timestamp": [
+          2.96,
+          3.28
+        ]
+      },
+      {
+        "text": "呢",
+        "timestamp": [
+          3.28,
+          3.52
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "我",
+        "timestamp": [
+          1.68,
+          1.76
+        ]
+      },
+      {
+        "text": "的",
+        "timestamp": [
+          1.76,
+          1.92
+        ]
+      },
+      {
+        "text": "还",
+        "timestamp": [
+          2.32,
+          2.4
+        ]
+      },
+      {
+        "text": "有",
+        "timestamp": [
+          2.48,
+          2.56
+        ]
+      },
+      {
+        "text": "多",
+        "timestamp": [
+          2.56,
+          2.8
+        ]
+      },
+      {
+        "text": "少",
+        "timestamp": [
+          2.8,
+          2.96
+        ]
+      },
+      {
+        "text": "钱",
+        "timestamp": [
+          2.96,
+          3.28
+        ]
+      },
+      {
+        "text": "呢",
+        "timestamp": [
+          3.28,
+          3.52
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  },
+  {
+    "id": "en_noisy_10db",
+    "path": "data/eval_clips/en_noisy_10db.wav",
+    "lang": "en",
+    "category": "en_noisy",
+    "duration_s": 29.3,
+    "ref_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+    "source": "noisy_10db_en",
+    "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+    "err_rate": 0.0,
+    "edits": 0,
+    "ref_len": 50,
+    "cpu_bf16_sec": 32.987,
+    "enc_frames": 367,
+    "l8_norm": 3667.8203125,
+    "l24_norm": 6983.7841796875,
+    "l48_norm": 71.01971435546875,
+    "free_chunks": [
+      {
+        "text": "Their",
+        "timestamp": [
+          0.98,
+          1.14
+        ]
+      },
+      {
+        "text": "thermal",
+        "timestamp": [
+          1.14,
+          1.57
+        ]
+      },
+      {
+        "text": "behavior",
+        "timestamp": [
+          1.58,
+          2.33
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          2.76,
+          2.91
+        ]
+      },
+      {
+        "text": "not",
+        "timestamp": [
+          2.92,
+          3.23
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.23,
+          3.36
+        ]
+      },
+      {
+        "text": "steady",
+        "timestamp": [
+          3.36,
+          3.84
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.86,
+          4.05
+        ]
+      },
+      {
+        "text": "large",
+        "timestamp": [
+          4.05,
+          4.47
+        ]
+      },
+      {
+        "text": "caves",
+        "timestamp": [
+          4.53,
+          4.91
+        ]
+      },
+      {
+        "text": "on",
+        "timestamp": [
+          4.91,
+          5.08
+        ]
+      },
+      {
+        "text": "Earth",
+        "timestamp": [
+          5.08,
+          5.32
+        ]
+      },
+      {
+        "text": "that",
+        "timestamp": [
+          5.48,
+          5.64
+        ]
+      },
+      {
+        "text": "often",
+        "timestamp": [
+          5.64,
+          5.95
+        ]
+      },
+      {
+        "text": "maintain",
+        "timestamp": [
+          5.95,
+          6.48
+        ]
+      },
+      {
+        "text": "a",
+        "timestamp": [
+          6.53,
+          6.59
+        ]
+      },
+      {
+        "text": "fairly",
+        "timestamp": [
+          6.59,
+          7.02
+        ]
+      },
+      {
+        "text": "constant",
+        "timestamp": [
+          7.02,
+          7.56
+        ]
+      },
+      {
+        "text": "temperature,",
+        "timestamp": [
+          7.56,
+          8.17
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          9.14,
+          9.32
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          9.32,
+          9.51
+        ]
+      },
+      {
+        "text": "consistent",
+        "timestamp": [
+          9.51,
+          10.22
+        ]
+      },
+      {
+        "text": "with",
+        "timestamp": [
+          10.23,
+          10.39
+        ]
+      },
+      {
+        "text": "these",
+        "timestamp": [
+          10.4,
+          10.72
+        ]
+      },
+      {
+        "text": "being",
+        "timestamp": [
+          10.73,
+          11.15
+        ]
+      },
+      {
+        "text": "deep",
+        "timestamp": [
+          11.15,
+          11.47
+        ]
+      },
+      {
+        "text": "holes",
+        "timestamp": [
+          11.58,
+          11.97
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          12.01,
+          12.11
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          12.11,
+          12.18
+        ]
+      },
+      {
+        "text": "ground,",
+        "timestamp": [
+          12.18,
+          12.66
+        ]
+      },
+      {
+        "text": "said",
+        "timestamp": [
+          13.06,
+          13.46
+        ]
+      },
+      {
+        "text": "Glenn",
+        "timestamp": [
+          13.62,
+          13.74
+        ]
+      },
+      {
+        "text": "Cushing",
+        "timestamp": [
+          13.74,
+          14.44
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          14.55,
+          14.66
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          14.66,
+          14.73
+        ]
+      },
+      {
+        "text": "United",
+        "timestamp": [
+          14.73,
+          15.12
+        ]
+      },
+      {
+        "text": "States",
+        "timestamp": [
+          15.12,
+          15.43
+        ]
+      },
+      {
+        "text": "Geological",
+        "timestamp": [
+          15.65,
+          16.42
+        ]
+      },
+      {
+        "text": "Survey",
+        "timestamp": [
+          16.42,
+          17.04
+        ]
+      },
+      {
+        "text": "Astrogeology",
+        "timestamp": [
+          17.58,
+          19.16
+        ]
+      },
+      {
+        "text": "Team",
+        "timestamp": [
+          19.26,
+          19.69
+        ]
+      },
+      {
+        "text": "and",
+        "timestamp": [
+          20.37,
+          20.64
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          20.64,
+          20.82
+        ]
+      },
+      {
+        "text": "Northern",
+        "timestamp": [
+          20.82,
+          21.37
+        ]
+      },
+      {
+        "text": "Arizona",
+        "timestamp": [
+          22.08,
+          22.87
+        ]
+      },
+      {
+        "text": "University,",
+        "timestamp": [
+          22.95,
+          23.7
+        ]
+      },
+      {
+        "text": "located",
+        "timestamp": [
+          24.39,
+          25.02
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          25.12,
+          25.27
+        ]
+      },
+      {
+        "text": "Flagstaff,",
+        "timestamp": [
+          25.37,
+          26.16
+        ]
+      },
+      {
+        "text": "Arizona.",
+        "timestamp": [
+          26.52,
+          27.21
+        ]
+      }
+    ],
+    "free_unaligned": [],
+    "fixed_chunks": [
+      {
+        "text": "Their",
+        "timestamp": [
+          0.98,
+          1.14
+        ]
+      },
+      {
+        "text": "thermal",
+        "timestamp": [
+          1.14,
+          1.57
+        ]
+      },
+      {
+        "text": "behavior",
+        "timestamp": [
+          1.58,
+          2.33
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          2.76,
+          2.91
+        ]
+      },
+      {
+        "text": "not",
+        "timestamp": [
+          2.92,
+          3.23
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.23,
+          3.36
+        ]
+      },
+      {
+        "text": "steady",
+        "timestamp": [
+          3.36,
+          3.84
+        ]
+      },
+      {
+        "text": "as",
+        "timestamp": [
+          3.86,
+          4.05
+        ]
+      },
+      {
+        "text": "large",
+        "timestamp": [
+          4.05,
+          4.47
+        ]
+      },
+      {
+        "text": "caves",
+        "timestamp": [
+          4.53,
+          4.91
+        ]
+      },
+      {
+        "text": "on",
+        "timestamp": [
+          4.91,
+          5.08
+        ]
+      },
+      {
+        "text": "Earth",
+        "timestamp": [
+          5.08,
+          5.32
+        ]
+      },
+      {
+        "text": "that",
+        "timestamp": [
+          5.48,
+          5.64
+        ]
+      },
+      {
+        "text": "often",
+        "timestamp": [
+          5.64,
+          5.95
+        ]
+      },
+      {
+        "text": "maintain",
+        "timestamp": [
+          5.95,
+          6.48
+        ]
+      },
+      {
+        "text": "a",
+        "timestamp": [
+          6.53,
+          6.59
+        ]
+      },
+      {
+        "text": "fairly",
+        "timestamp": [
+          6.59,
+          7.02
+        ]
+      },
+      {
+        "text": "constant",
+        "timestamp": [
+          7.02,
+          7.56
+        ]
+      },
+      {
+        "text": "temperature,",
+        "timestamp": [
+          7.56,
+          8.17
+        ]
+      },
+      {
+        "text": "but",
+        "timestamp": [
+          9.14,
+          9.32
+        ]
+      },
+      {
+        "text": "is",
+        "timestamp": [
+          9.32,
+          9.51
+        ]
+      },
+      {
+        "text": "consistent",
+        "timestamp": [
+          9.51,
+          10.22
+        ]
+      },
+      {
+        "text": "with",
+        "timestamp": [
+          10.23,
+          10.39
+        ]
+      },
+      {
+        "text": "these",
+        "timestamp": [
+          10.4,
+          10.72
+        ]
+      },
+      {
+        "text": "being",
+        "timestamp": [
+          10.73,
+          11.15
+        ]
+      },
+      {
+        "text": "deep",
+        "timestamp": [
+          11.15,
+          11.47
+        ]
+      },
+      {
+        "text": "holes",
+        "timestamp": [
+          11.58,
+          11.97
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          12.01,
+          12.11
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          12.11,
+          12.18
+        ]
+      },
+      {
+        "text": "ground,",
+        "timestamp": [
+          12.18,
+          12.66
+        ]
+      },
+      {
+        "text": "said",
+        "timestamp": [
+          13.06,
+          13.46
+        ]
+      },
+      {
+        "text": "Glenn",
+        "timestamp": [
+          13.62,
+          13.74
+        ]
+      },
+      {
+        "text": "Cushing",
+        "timestamp": [
+          13.74,
+          14.44
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          14.55,
+          14.66
+        ]
+      },
+      {
+        "text": "the",
+        "timestamp": [
+          14.66,
+          14.73
+        ]
+      },
+      {
+        "text": "United",
+        "timestamp": [
+          14.73,
+          15.12
+        ]
+      },
+      {
+        "text": "States",
+        "timestamp": [
+          15.12,
+          15.43
+        ]
+      },
+      {
+        "text": "Geological",
+        "timestamp": [
+          15.65,
+          16.42
+        ]
+      },
+      {
+        "text": "Survey",
+        "timestamp": [
+          16.42,
+          17.04
+        ]
+      },
+      {
+        "text": "Astrogeology",
+        "timestamp": [
+          17.58,
+          19.16
+        ]
+      },
+      {
+        "text": "Team",
+        "timestamp": [
+          19.26,
+          19.69
+        ]
+      },
+      {
+        "text": "and",
+        "timestamp": [
+          20.37,
+          20.64
+        ]
+      },
+      {
+        "text": "of",
+        "timestamp": [
+          20.64,
+          20.82
+        ]
+      },
+      {
+        "text": "Northern",
+        "timestamp": [
+          20.82,
+          21.37
+        ]
+      },
+      {
+        "text": "Arizona",
+        "timestamp": [
+          22.08,
+          22.87
+        ]
+      },
+      {
+        "text": "University",
+        "timestamp": [
+          22.95,
+          23.7
+        ]
+      },
+      {
+        "text": "located",
+        "timestamp": [
+          24.39,
+          25.02
+        ]
+      },
+      {
+        "text": "in",
+        "timestamp": [
+          25.12,
+          25.27
+        ]
+      },
+      {
+        "text": "Flagstaff,",
+        "timestamp": [
+          25.37,
+          26.16
+        ]
+      },
+      {
+        "text": "Arizona.",
+        "timestamp": [
+          26.52,
+          27.21
+        ]
+      }
+    ],
+    "fixed_unaligned": []
+  }
+]
