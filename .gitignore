@@ -1,0 +1,11 @@
+build/
+python/.venv/
+python/__pycache__/
+*.pyc
+*.spv
+third_party/vulkan-headers/
+data/
+results/*.npz
+results/*.bin
+results/*.wav
+.DS_Store
