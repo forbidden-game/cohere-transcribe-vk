@@ -266,7 +266,8 @@ ComputePipeline VkContext::create_pipeline(
     uint32_t storage_buffer_count,
     uint32_t push_constant_size,
     uint32_t required_subgroup_size,
-    uint32_t spec_local_size_x) {
+    uint32_t spec_local_size_x,
+    uint32_t spec_const1) {
     ComputePipeline p{};
     p.binding_count = storage_buffer_count;
 
@@ -307,12 +308,16 @@ ComputePipeline VkContext::create_pipeline(
     sg_info.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO;
     sg_info.requiredSubgroupSize = required_subgroup_size;
 
-    VkSpecializationMapEntry spec_entry{0, 0, sizeof(uint32_t)};
+    VkSpecializationMapEntry spec_entries[2] = {
+        {0, 0, sizeof(uint32_t)},
+        {1, sizeof(uint32_t), sizeof(uint32_t)},
+    };
+    uint32_t spec_vals[2] = {spec_local_size_x, spec_const1};
     VkSpecializationInfo spec_info{};
-    spec_info.mapEntryCount = 1;
-    spec_info.pMapEntries = &spec_entry;
-    spec_info.dataSize = sizeof(uint32_t);
-    spec_info.pData = &spec_local_size_x;
+    spec_info.mapEntryCount = (spec_const1 > 0) ? 2u : 1u;
+    spec_info.pMapEntries = spec_entries;
+    spec_info.dataSize = spec_info.mapEntryCount * sizeof(uint32_t);
+    spec_info.pData = spec_vals;
 
     VkPipelineShaderStageCreateInfo stage{};
     stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;

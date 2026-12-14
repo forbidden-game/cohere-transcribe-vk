@@ -1,0 +1,190 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_integer_dot_product : require
+
+// Tier-2 Portable Vulkan 1.3 Core Fallback W4A8 G32 GEMM (ZERO CoopMat, ZERO BF16).
+// Reads the EXACT SAME W_packed[K, N/8] (SWAR interleaved) + sW[K/32, N] buffers as Tier-1 CoopMat.
+// Tile: BM=32, BN=64, BK=32; WG=128 threads (16 in N x 8 in M), each thread computes a 4x4 output micro-tile.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufA  { uint A_u32[]; };     // [M, K/4]
+layout(binding = 1, std430) readonly buffer BufSA { float sA[]; };       // [M]
+layout(binding = 2, std430) readonly buffer BufW  { uint W_packed[]; };  // [K, N/8] SWAR-interleaved
+layout(binding = 3, std430) readonly buffer BufSW { float16_t sW[]; };   // [K/32, N]
+layout(binding = 4, std430) writeonly buffer BufC { float C[]; };
+
+layout(push_constant) uniform PC {
+    uint M;
+    uint N;
+    uint K;
+    uint w_offset_u32;
+    uint s_offset_elems;
+};
+
+const uint BM = 32u;
+const uint BN = 64u;
+const uint BK = 32u;
+const uint B_STRIDE = 68u; // +4 padding to avoid SLM bank conflicts
+
+shared uint  shA[BM * 8u];         // [32, 8] uint32 (each = 4x int8 along K)
+shared uint  shB_k4[8u * B_STRIDE]; // [8, 68] uint32 (each = 4x int8 along K for a fixed N)
+shared float shSW[BN];
+
+// Transpose 4 rows (k0..k3) of 4 int8 bytes (n0..n3) into 4 packed K-vectors (one per n0..n3)
+void transpose4x4_i8(uint r0, uint r1, uint r2, uint r3,
+                     out uint c0, out uint c1, out uint c2, out uint c3) {
+    c0 = (r0 & 0x000000FFu)
+       | ((r1 & 0x000000FFu) << 8u)
+       | ((r2 & 0x000000FFu) << 16u)
+       | ((r3 & 0x000000FFu) << 24u);
+    c1 = ((r0 >> 8u) & 0x000000FFu)
+       | ((r1 & 0x0000FF00u))
+       | ((r2 & 0x0000FF00u) << 8u)
+       | ((r3 & 0x0000FF00u) << 16u);
+    c2 = ((r0 >> 16u) & 0x000000FFu)
+       | ((r1 >> 8u) & 0x0000FF00u)
+       | ((r2 & 0x00FF0000u))
+       | ((r3 & 0x00FF0000u) << 8u);
+    c3 = ((r0 >> 24u) & 0x000000FFu)
+       | ((r1 >> 16u) & 0x0000FF00u)
+       | ((r2 >> 8u) & 0x00FF0000u)
+       | ((r3 & 0xFF000000u));
+}
+
+void main() {
+    uint tile_m = gl_WorkGroupID.y * BM;
+    uint tile_n = gl_WorkGroupID.x * BN;
+    uint tid = gl_LocalInvocationID.x;
+
+    uint tx = tid & 15u;       // 0..15 -> 4 N cols
+    uint ty = tid >> 4u;       // 0..7  -> 4 M rows
+    uint m0 = ty * 4u;
+    uint n0 = tx * 4u;
+
+    uint K4  = K >> 2u;
+    uint N8  = N >> 3u;
+    uint tn8 = tile_n >> 3u;
+
+    float acc[4][4];
+    for (uint r = 0u; r < 4u; ++r) {
+        for (uint c = 0u; c < 4u; ++c) {
+            acc[r][c] = 0.0;
+        }
+    }
+
+    for (uint kb = 0u; kb < K; kb += BK) {
+        uint kb4 = kb >> 2u;
+        uint g   = kb >> 5u;
+
+        // 1. Load shA [32, 8] (256 uint32 -> 2 per thread)
+        for (uint idx = tid; idx < 256u; idx += 128u) {
+            uint r  = idx >> 3u;
+            uint c4 = idx & 7u;
+            uint gr = tile_m + r;
+            shA[idx] = (gr < M) ? A_u32[gr * K4 + kb4 + c4] : 0u;
+        }
+
+        // 2. Load 64 blocks of (k4 in 0..7, n8 in 0..7): each reads 4 K rows, SWAR unpacks + 4x4 transposes to K-major
+        if (tid < 64u) {
+            uint k4  = tid >> 3u;
+            uint n8  = tid & 7u;
+            uint rk0 = kb + (k4 << 2u);
+            uint base = w_offset_u32 + tn8 + n8;
+            uint p0 = W_packed[base + (rk0 + 0u) * N8];
+            uint p1 = W_packed[base + (rk0 + 1u) * N8];
+            uint p2 = W_packed[base + (rk0 + 2u) * N8];
+            uint p3 = W_packed[base + (rk0 + 3u) * N8];
+
+            uint l0 = ((p0 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint l1 = ((p1 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint l2 = ((p2 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint l3 = ((p3 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+
+            uint h0 = (((p0 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint h1 = (((p1 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint h2 = (((p2 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint h3 = (((p3 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+
+            uint c0, c1, c2, c3, c4, c5, c6, c7;
+            transpose4x4_i8(l0, l1, l2, l3, c0, c1, c2, c3);
+            transpose4x4_i8(h0, h1, h2, h3, c4, c5, c6, c7);
+
+            uint dst = k4 * B_STRIDE + (n8 << 3u);
+            shB_k4[dst + 0u] = c0; shB_k4[dst + 1u] = c1;
+            shB_k4[dst + 2u] = c2; shB_k4[dst + 3u] = c3;
+            shB_k4[dst + 4u] = c4; shB_k4[dst + 5u] = c5;
+            shB_k4[dst + 6u] = c6; shB_k4[dst + 7u] = c7;
+        } else {
+            // Threads 64..127 load sW[g, tile_n..tile_n+63] in parallel!
+            uint c = tid - 64u;
+            shSW[c] = float(sW[s_offset_elems + g * N + tile_n + c]);
+        }
+        barrier();
+
+        int tmp[4][4];
+        for (uint r = 0u; r < 4u; ++r) {
+            for (uint c = 0u; c < 4u; ++c) {
+                tmp[r][c] = 0;
+            }
+        }
+
+        for (uint k4 = 0u; k4 < 8u; ++k4) {
+            int a0 = int(shA[(m0 + 0u) * 8u + k4]);
+            int a1 = int(shA[(m0 + 1u) * 8u + k4]);
+            int a2 = int(shA[(m0 + 2u) * 8u + k4]);
+            int a3 = int(shA[(m0 + 3u) * 8u + k4]);
+
+            uint b_off = k4 * B_STRIDE + n0;
+            int b0 = int(shB_k4[b_off + 0u]);
+            int b1 = int(shB_k4[b_off + 1u]);
+            int b2 = int(shB_k4[b_off + 2u]);
+            int b3 = int(shB_k4[b_off + 3u]);
+
+            tmp[0][0] += dotPacked4x8EXT(a0, b0);
+            tmp[0][1] += dotPacked4x8EXT(a0, b1);
+            tmp[0][2] += dotPacked4x8EXT(a0, b2);
+            tmp[0][3] += dotPacked4x8EXT(a0, b3);
+
+            tmp[1][0] += dotPacked4x8EXT(a1, b0);
+            tmp[1][1] += dotPacked4x8EXT(a1, b1);
+            tmp[1][2] += dotPacked4x8EXT(a1, b2);
+            tmp[1][3] += dotPacked4x8EXT(a1, b3);
+
+            tmp[2][0] += dotPacked4x8EXT(a2, b0);
+            tmp[2][1] += dotPacked4x8EXT(a2, b1);
+            tmp[2][2] += dotPacked4x8EXT(a2, b2);
+            tmp[2][3] += dotPacked4x8EXT(a2, b3);
+
+            tmp[3][0] += dotPacked4x8EXT(a3, b0);
+            tmp[3][1] += dotPacked4x8EXT(a3, b1);
+            tmp[3][2] += dotPacked4x8EXT(a3, b2);
+            tmp[3][3] += dotPacked4x8EXT(a3, b3);
+        }
+
+        float sw0 = shSW[n0 + 0u];
+        float sw1 = shSW[n0 + 1u];
+        float sw2 = shSW[n0 + 2u];
+        float sw3 = shSW[n0 + 3u];
+        for (uint r = 0u; r < 4u; ++r) {
+            acc[r][0] += float(tmp[r][0]) * sw0;
+            acc[r][1] += float(tmp[r][1]) * sw1;
+            acc[r][2] += float(tmp[r][2]) * sw2;
+            acc[r][3] += float(tmp[r][3]) * sw3;
+        }
+        barrier();
+    }
+
+    for (uint r = 0u; r < 4u; ++r) {
+        uint gr = tile_m + m0 + r;
+        if (gr < M) {
+            float sa = sA[gr];
+            uint gn_base = tile_n + n0;
+            for (uint c = 0u; c < 4u; ++c) {
+                uint gn = gn_base + c;
+                if (gn < N) {
+                    C[gr * N + gn] = acc[r][c] * sa;
+                }
+            }
+        }
+    }
+}

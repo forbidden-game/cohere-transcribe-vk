@@ -30,11 +30,14 @@ set(BENCH_SHADERS
     "${CMAKE_SOURCE_DIR}/bench/shaders/gemm_w8a16.comp"
     "${CMAKE_SOURCE_DIR}/bench/shaders/gemm_w8a8.comp"
     "${CMAKE_SOURCE_DIR}/bench/shaders/gemm_w4a16_g64.comp"
+    "${CMAKE_SOURCE_DIR}/bench/shaders/gemm_w4a8_g32_coopmat.comp"
+    "${CMAKE_SOURCE_DIR}/bench/shaders/gemm_w4a8_g32_dp4a.comp"
     "${CMAKE_SOURCE_DIR}/bench/shaders/quant_act_i8.comp"
     "${CMAKE_SOURCE_DIR}/bench/shaders/gemv_bf16.comp"
     "${CMAKE_SOURCE_DIR}/bench/shaders/gemv_w8a16.comp"
     "${CMAKE_SOURCE_DIR}/bench/shaders/gemv_w4a16_g64.comp"
     "${CMAKE_SOURCE_DIR}/bench/shaders/gemv_w4a8_dp4a.comp"
+    "${CMAKE_SOURCE_DIR}/bench/shaders/gemv_w4a8_g32_dp4a.comp"
 )
 
 set(COMPILED_SPVS "")

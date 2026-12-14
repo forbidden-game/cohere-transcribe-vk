@@ -171,18 +171,32 @@ struct GemmResult {
     double w8a16_ms = 0;
     double w8a8_ms = 0;
     double w4a16_ms = 0;
+    double w4a8_cm32_ms = 0;
+    double w4a8_dp4a_ms = 0;
     double quant_ms = 0;
 };
 
+static inline uint32_t pack_swar8(const int8_t q[8]) {
+    uint32_t word = 0;
+    for (uint32_t b = 0; b < 4; ++b) {
+        uint32_t ql = static_cast<uint32_t>(q[b] + 8) & 0xFu;
+        uint32_t qh = static_cast<uint32_t>(q[b + 4] + 8) & 0xFu;
+        word |= (ql | (qh << 4u)) << (b * 8u);
+    }
+    return word;
+}
+
 static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstream& csv) {
-    std::printf("\n=== 2. Encoder CoopMat GEMM Verification & Streaming Benchmarks ===\n");
+    std::printf("\n=== 2. Encoder CoopMat & DP4A GEMM Verification & Streaming Benchmarks ===\n");
     const uint32_t wg_x = coop_sg * 8u;
 
-    ComputePipeline p_bf16  = ctx.create_pipeline(spv("gemm_bf16.comp"),      3, 16, coop_sg, wg_x);
-    ComputePipeline p_w8a16 = ctx.create_pipeline(spv("gemm_w8a16.comp"),     4, 20, coop_sg, wg_x);
-    ComputePipeline p_w8a8  = ctx.create_pipeline(spv("gemm_w8a8.comp"),      5, 20, coop_sg, wg_x);
-    ComputePipeline p_w4a16 = ctx.create_pipeline(spv("gemm_w4a16_g64.comp"), 4, 20, coop_sg, wg_x);
-    ComputePipeline p_quant = ctx.create_pipeline(spv("quant_act_i8.comp"),   3,  8, 0, 0);
+    ComputePipeline p_bf16      = ctx.create_pipeline(spv("gemm_bf16.comp"),            3, 16, coop_sg, wg_x);
+    ComputePipeline p_w8a16     = ctx.create_pipeline(spv("gemm_w8a16.comp"),           4, 20, coop_sg, wg_x);
+    ComputePipeline p_w8a8      = ctx.create_pipeline(spv("gemm_w8a8.comp"),            5, 20, coop_sg, wg_x);
+    ComputePipeline p_w4a16     = ctx.create_pipeline(spv("gemm_w4a16_g64.comp"),       4, 20, coop_sg, wg_x);
+    ComputePipeline p_w4a8_cm32 = ctx.create_pipeline(spv("gemm_w4a8_g32_coopmat.comp"), 5, 20, coop_sg, coop_sg * 16u);
+    ComputePipeline p_w4a8_dp4a = ctx.create_pipeline(spv("gemm_w4a8_g32_dp4a.comp"),    5, 20, 0, 0);
+    ComputePipeline p_quant     = ctx.create_pipeline(spv("quant_act_i8.comp"),         3,  8, 0, 0);
 
     // Allocate reusable buffers large enough for all shapes + ~256 MiB rotating weight rings
     const uint32_t max_M = 464; // +16 row padding for direct coopMatLoad on non-multiple-of-16 M
@@ -263,12 +277,14 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
         }
     }
 
-    VkDescriptorPool dpool = ctx.create_descriptor_pool(5, 24);
-    VkDescriptorSet ds_bf16  = ctx.allocate_and_update_set(dpool, p_bf16,  {buf_A_bf16.handle, buf_W_bf16.handle, buf_C.handle});
-    VkDescriptorSet ds_w8a16 = ctx.allocate_and_update_set(dpool, p_w8a16, {buf_A_bf16.handle, buf_W_i8.handle, buf_sW_f32.handle, buf_C.handle});
-    VkDescriptorSet ds_w8a8  = ctx.allocate_and_update_set(dpool, p_w8a8,  {buf_A_i8.handle, buf_sA.handle, buf_W_i8.handle, buf_sW_f32.handle, buf_C.handle});
-    VkDescriptorSet ds_w4a16 = ctx.allocate_and_update_set(dpool, p_w4a16, {buf_A_bf16.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_C.handle});
-    VkDescriptorSet ds_quant = ctx.allocate_and_update_set(dpool, p_quant, {buf_A_bf16.handle, buf_A_i8.handle, buf_sA.handle});
+    VkDescriptorPool dpool = ctx.create_descriptor_pool(7, 35);
+    VkDescriptorSet ds_bf16      = ctx.allocate_and_update_set(dpool, p_bf16,      {buf_A_bf16.handle, buf_W_bf16.handle, buf_C.handle});
+    VkDescriptorSet ds_w8a16     = ctx.allocate_and_update_set(dpool, p_w8a16,     {buf_A_bf16.handle, buf_W_i8.handle, buf_sW_f32.handle, buf_C.handle});
+    VkDescriptorSet ds_w8a8      = ctx.allocate_and_update_set(dpool, p_w8a8,      {buf_A_i8.handle, buf_sA.handle, buf_W_i8.handle, buf_sW_f32.handle, buf_C.handle});
+    VkDescriptorSet ds_w4a16     = ctx.allocate_and_update_set(dpool, p_w4a16,     {buf_A_bf16.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_C.handle});
+    VkDescriptorSet ds_w4a8_cm32 = ctx.allocate_and_update_set(dpool, p_w4a8_cm32, {buf_A_i8.handle, buf_sA.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_C.handle});
+    VkDescriptorSet ds_w4a8_dp4a = ctx.allocate_and_update_set(dpool, p_w4a8_dp4a, {buf_A_i8.handle, buf_sA.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_C.handle});
+    VkDescriptorSet ds_quant     = ctx.allocate_and_update_set(dpool, p_quant,     {buf_A_bf16.handle, buf_A_i8.handle, buf_sA.handle});
 
     VkQueryPool qpool = ctx.create_timestamp_pool(2);
     VkCommandBuffer cmd = ctx.alloc_cmd();
@@ -378,6 +394,64 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
         ctx.submit_and_wait(cmd);
         check_err("W4A16 G64 CoopMat", ref_w4a16, 0.15f);
     }
+    {
+        // Repack slot 0 of buf_W_i4 / buf_sW_f16 as Q4_G32 SWAR-interleaved [K, N/8] and verify all 3 W4A8_G32 GEMMs
+        std::vector<int8_t> tmp_w4g32_nk(vN * vK);
+        std::vector<uint16_t> tmp_s4g32_ng(vN * (vK / 32));
+        for (uint32_t n = 0; n < vN; ++n) {
+            for (uint32_t g = 0; g < vK / 32; ++g) {
+                float gmax = 0.0f;
+                for (uint32_t j = 0; j < 32; ++j) gmax = std::max(gmax, std::abs(hW[n * vK + g * 32 + j]));
+                uint16_t sch = f32_to_fp16(gmax / 7.0f);
+                tmp_s4g32_ng[n * (vK / 32) + g] = sch;
+                psW_f16[g * vN + n] = sch;
+                float sce = fp16_to_f32(sch);
+                for (uint32_t j = 0; j < 32; ++j) {
+                    tmp_w4g32_nk[n * vK + g * 32 + j] = static_cast<int8_t>(
+                        std::clamp<int>(std::lround(hW[n * vK + g * 32 + j] / sce), -7, 7));
+                }
+            }
+        }
+        for (uint32_t k = 0; k < vK; ++k) {
+            for (uint32_t n8 = 0; n8 < vN / 8; ++n8) {
+                int8_t q8[8];
+                for (uint32_t b = 0; b < 8; ++b) q8[b] = tmp_w4g32_nk[(n8 * 8 + b) * vK + k];
+                pW_i4[k * (vN / 8) + n8] = pack_swar8(q8);
+            }
+        }
+        const auto* got_Ai8 = static_cast<const int8_t*>(buf_A_i8.mapped);
+        const auto* got_sA  = static_cast<const float*>(buf_sA.mapped);
+        std::vector<float> ref_w4a8_g32(vM * vN, 0.0f);
+        for (uint32_t m = 0; m < vM; ++m) {
+            for (uint32_t n = 0; n < vN; ++n) {
+                float acc = 0.0f;
+                for (uint32_t g = 0; g < vK / 32; ++g) {
+                    int32_t d = 0;
+                    for (uint32_t j = 0; j < 32; ++j) {
+                        uint32_t k = g * 32 + j;
+                        d += int32_t(got_Ai8[m * vK + k]) * int32_t(tmp_w4g32_nk[n * vK + k]);
+                    }
+                    acc += static_cast<float>(d) * fp16_to_f32(tmp_s4g32_ng[n * (vK / 32) + g]);
+                }
+                ref_w4a8_g32[m * vN + n] = acc * got_sA[m];
+            }
+        }
+        auto run_v = [&](const char* label, const ComputePipeline& pipe, VkDescriptorSet ds, uint32_t bm, uint32_t bn) {
+            vkResetCommandBuffer(cmd, 0);
+            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            vkBeginCommandBuffer(cmd, &bi);
+            uint32_t pc5[5] = {vM, vN, vK, 0, 0};
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe.pipeline);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe.layout, 0, 1, &ds, 0, nullptr);
+            vkCmdPushConstants(cmd, pipe.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 20, pc5);
+            vkCmdDispatch(cmd, (vN + bn - 1) / bn, (vM + bm - 1) / bm, 1);
+            vkEndCommandBuffer(cmd);
+            ctx.submit_and_wait(cmd);
+            check_err(label, ref_w4a8_g32, 1e-3f);
+        };
+        run_v("W4A8 G32 CM32x32", p_w4a8_cm32, ds_w4a8_cm32, 32u, 32u);
+        run_v("W4A8 G32 DP4A32",  p_w4a8_dp4a, ds_w4a8_dp4a, 32u, 64u);
+    }
 
     // Touch full ring buffers so pages are resident in unified RAM before timing
     std::memset(buf_A_bf16.mapped, 0x3C, max_M * max_K * 2);
@@ -403,7 +477,7 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
 
     auto bench_gemm = [&](const ComputePipeline& p, VkDescriptorSet ds, uint32_t M, uint32_t N, uint32_t K,
                           uint64_t slot_w_bytes, uint32_t slot_w_stride_elems, uint32_t slot_s_stride_elems,
-                          bool has_scale_pc) -> double {
+                          bool has_scale_pc, uint32_t bm = 16u, uint32_t bn = 64u) -> double {
         uint32_t max_slots = static_cast<uint32_t>(std::max<uint64_t>(1, ring_bytes / slot_w_bytes));
         uint32_t iters = std::min<uint32_t>(std::max<uint32_t>(max_slots, 24u), 64u);
 
@@ -417,8 +491,8 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
             }
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.pipeline);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.layout, 0, 1, &ds, 0, nullptr);
-            uint32_t gx = (N + 63u) / 64u;
-            uint32_t gy = (M + 15u) / 16u;
+            uint32_t gx = (N + bn - 1u) / bn;
+            uint32_t gy = (M + bm - 1u) / bm;
             for (uint32_t i = 0; i < n_iters; ++i) {
                 uint32_t slot = i % max_slots;
                 if (has_scale_pc) {
@@ -471,8 +545,8 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
     };
 
     std::printf("\n  --- Streaming (Cold-Cache Ring) Per-Shape Effective TFLOPS/TOPS on 1280x3840 ---\n");
-    std::printf("  %-8s | %-18s | %-18s | %-18s | %-18s\n",
-                "Audio(M)", "BF16 (ms / TF)", "W8A16 (ms / TF)", "W8A8 (ms / TOPS)", "W4A16G64 (ms / TF)");
+    std::printf("  %-8s | %-15s | %-15s | %-15s | %-15s | %-15s\n",
+                "Audio(M)", "BF16(ms/TF)", "W8A8(ms/TOPS)", "W4A16(ms/TF)", "W4A8CM32(ms/T)", "W4A8DP4A(ms/T)");
 
     std::vector<std::pair<std::string, GemmResult>> enc_totals;
 
@@ -486,18 +560,24 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
         for (const auto& s : shapes) {
             double flops = 2.0 * double(M) * double(s.K) * double(s.N);
             double t_bf16 = bench_gemm(p_bf16, ds_bf16, M, s.N, s.K,
-                                       uint64_t(s.N) * s.K * 2, s.N * s.K, 0, false);
+                                       uint64_t(s.N) * s.K * 2, s.N * s.K, 0, false, 16u, 64u);
             double t_w8a16 = bench_gemm(p_w8a16, ds_w8a16, M, s.N, s.K,
-                                        uint64_t(s.N) * s.K * 1, s.N * s.K, s.N, true);
+                                        uint64_t(s.N) * s.K * 1, s.N * s.K, s.N, true, 16u, 64u);
             double t_w8a8 = bench_gemm(p_w8a8, ds_w8a8, M, s.N, s.K,
-                                       uint64_t(s.N) * s.K * 1, s.N * s.K, s.N, true);
+                                       uint64_t(s.N) * s.K * 1, s.N * s.K, s.N, true, 16u, 64u);
             double t_w4a16 = bench_gemm(p_w4a16, ds_w4a16, M, s.N, s.K,
-                                        uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 64), true);
+                                        uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 64), true, 16u, 64u);
+            double t_w4a8_cm32 = bench_gemm(p_w4a8_cm32, ds_w4a8_cm32, M, s.N, s.K,
+                                            uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 32), true, 32u, 32u);
+            double t_w4a8_dp4a = bench_gemm(p_w4a8_dp4a, ds_w4a8_dp4a, M, s.N, s.K,
+                                            uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 32), true, 32u, 64u);
 
-            total.bf16_ms  += t_bf16  * s.layers_mult;
-            total.w8a16_ms += t_w8a16 * s.layers_mult;
-            total.w8a8_ms  += t_w8a8  * s.layers_mult;
-            total.w4a16_ms += t_w4a16 * s.layers_mult;
+            total.bf16_ms      += t_bf16      * s.layers_mult;
+            total.w8a16_ms     += t_w8a16     * s.layers_mult;
+            total.w8a8_ms      += t_w8a8      * s.layers_mult;
+            total.w4a16_ms     += t_w4a16     * s.layers_mult;
+            total.w4a8_cm32_ms += t_w4a8_cm32 * s.layers_mult;
+            total.w4a8_dp4a_ms += t_w4a8_dp4a * s.layers_mult;
 
             auto log_csv = [&](const char* kind, double ms, double w_bytes) {
                 double tf = (flops / 1e12) / (ms * 1e-3);
@@ -505,30 +585,32 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
                 csv << "gemm_" << kind << "," << s.tag << "," << M << "," << s.N << "," << s.K
                     << "," << ms << "," << tf << "," << gbps << "\n";
             };
-            log_csv("bf16",  t_bf16,  double(s.N) * s.K * 2.0);
-            log_csv("w8a16", t_w8a16, double(s.N) * s.K * 1.0);
-            log_csv("w8a8",  t_w8a8,  double(s.N) * s.K * 1.0);
-            log_csv("w4a16", t_w4a16, double(s.N) * s.K * 0.53125);
+            log_csv("bf16",       t_bf16,      double(s.N) * s.K * 2.0);
+            log_csv("w8a16",      t_w8a16,     double(s.N) * s.K * 1.0);
+            log_csv("w8a8",       t_w8a8,      double(s.N) * s.K * 1.0);
+            log_csv("w4a16",      t_w4a16,     double(s.N) * s.K * 0.53125);
+            log_csv("w4a8_cm32",  t_w4a8_cm32, double(s.N) * s.K * 0.5625);
+            log_csv("w4a8_dp4a",  t_w4a8_dp4a, double(s.N) * s.K * 0.5625);
 
             if (s.K == 1280 && s.N == 3840) {
                 auto tf = [&](double ms) { return (flops / 1e12) / (ms * 1e-3); };
-                std::printf("  %-3s(%3u) | %6.3f ms / %5.2f | %6.3f ms / %5.2f | %6.3f ms / %5.2f | %6.3f ms / %5.2f\n",
+                std::printf("  %-3s(%3u) | %5.2fms/%4.2f | %5.2fms/%4.2f | %5.2fms/%4.2f | %5.2fms/%4.2f | %5.2fms/%4.2f\n",
                             dur_str, M,
-                            t_bf16, tf(t_bf16), t_w8a16, tf(t_w8a16),
-                            t_w8a8, tf(t_w8a8), t_w4a16, tf(t_w4a16));
+                            t_bf16, tf(t_bf16), t_w8a8, tf(t_w8a8), t_w4a16, tf(t_w4a16),
+                            t_w4a8_cm32, tf(t_w4a8_cm32), t_w4a8_dp4a, tf(t_w4a8_dp4a));
             }
         }
         enc_totals.push_back({std::string(dur_str) + "(" + std::to_string(M) + ")", total});
     }
 
     std::printf("\n  --- Projected Full 48-Layer Encoder Core GEMMs (Cold-Cache Streaming, ms) ---\n");
-    std::printf("  %-10s | %9s | %9s | %16s | %10s | %s\n",
-                "Audio(M)", "BF16", "W8A16", "W8A8 (+actQuant)", "W4A16 G64", "Best Speedup vs BF16");
+    std::printf("  %-10s | %7s | %7s | %12s | %8s | %12s | %12s\n",
+                "Audio(M)", "BF16", "W8A16", "W8A8(+q)", "W4A16", "W4A8_CM32(+q)", "W4A8_DP4A(+q)");
     for (const auto& [label, r] : enc_totals) {
-        double w8a8_tot = r.w8a8_ms + r.quant_ms;
-        double best = std::min({r.bf16_ms, r.w8a16_ms, w8a8_tot, r.w4a16_ms});
-        std::printf("  %-10s | %7.1fms | %7.1fms | %6.1f (+%4.1f)ms | %8.1fms | %.2fx\n",
-                    label.c_str(), r.bf16_ms, r.w8a16_ms, r.w8a8_ms, r.quant_ms, r.w4a16_ms, r.bf16_ms / best);
+        std::printf("  %-10s | %5.1fms | %5.1fms | %6.1f(+%3.1f) | %6.1fms | %6.1f(+%3.1f)  | %6.1f(+%3.1f)\n",
+                    label.c_str(), r.bf16_ms, r.w8a16_ms,
+                    r.w8a8_ms, r.quant_ms, r.w4a16_ms,
+                    r.w4a8_cm32_ms, r.quant_ms, r.w4a8_dp4a_ms, r.quant_ms);
     }
 
     vkDestroyQueryPool(ctx.device(), qpool, nullptr);
@@ -538,6 +620,8 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
     ctx.destroy_pipeline(p_w8a16);
     ctx.destroy_pipeline(p_w8a8);
     ctx.destroy_pipeline(p_w4a16);
+    ctx.destroy_pipeline(p_w4a8_cm32);
+    ctx.destroy_pipeline(p_w4a8_dp4a);
     ctx.destroy_pipeline(p_quant);
     ctx.destroy_buffer(buf_A_bf16);
     ctx.destroy_buffer(buf_A_i8);
@@ -553,10 +637,11 @@ static void verify_and_bench_gemms(VkContext& ctx, uint32_t coop_sg, std::ofstre
 static void verify_and_bench_gemvs(VkContext& ctx, std::ofstream& csv) {
     std::printf("\n=== 3. Decoder M=1 Subgroup GEMV Verification & Streaming Benchmarks ===\n");
     const uint32_t gemv_sg = 16; // 128 threads / 16 = 8 rows per WG
-    ComputePipeline p_bf16  = ctx.create_pipeline(spv("gemv_bf16.comp"),      3, 12, gemv_sg);
-    ComputePipeline p_w8a16 = ctx.create_pipeline(spv("gemv_w8a16.comp"),     4, 16, gemv_sg);
-    ComputePipeline p_w4a16 = ctx.create_pipeline(spv("gemv_w4a16_g64.comp"), 4, 16, gemv_sg);
-    ComputePipeline p_w4a8  = ctx.create_pipeline(spv("gemv_w4a8_dp4a.comp"), 5, 16, gemv_sg);
+    ComputePipeline p_bf16     = ctx.create_pipeline(spv("gemv_bf16.comp"),          3, 12, gemv_sg);
+    ComputePipeline p_w8a16    = ctx.create_pipeline(spv("gemv_w8a16.comp"),         4, 16, gemv_sg);
+    ComputePipeline p_w4a16    = ctx.create_pipeline(spv("gemv_w4a16_g64.comp"),     4, 16, gemv_sg);
+    ComputePipeline p_w4a8     = ctx.create_pipeline(spv("gemv_w4a8_dp4a.comp"),     5, 16, gemv_sg);
+    ComputePipeline p_w4a8_g32 = ctx.create_pipeline(spv("gemv_w4a8_g32_dp4a.comp"), 5, 16, gemv_sg);
 
     const uint32_t max_N = 16384;
     const uint32_t max_K = 3072;
@@ -645,11 +730,12 @@ static void verify_and_bench_gemvs(VkContext& ctx, std::ofstream& csv) {
         r_w4a8[n] = s48 * psX[0];
     }
 
-    VkDescriptorPool dpool = ctx.create_descriptor_pool(4, 20);
-    VkDescriptorSet ds_bf16  = ctx.allocate_and_update_set(dpool, p_bf16,  {buf_X_bf16.handle, buf_W_bf16.handle, buf_Y.handle});
-    VkDescriptorSet ds_w8a16 = ctx.allocate_and_update_set(dpool, p_w8a16, {buf_X_bf16.handle, buf_W_i8.handle, buf_sW_f32.handle, buf_Y.handle});
-    VkDescriptorSet ds_w4a16 = ctx.allocate_and_update_set(dpool, p_w4a16, {buf_X_bf16.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_Y.handle});
-    VkDescriptorSet ds_w4a8  = ctx.allocate_and_update_set(dpool, p_w4a8,  {buf_X_i8.handle, buf_sX.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_Y.handle});
+    VkDescriptorPool dpool = ctx.create_descriptor_pool(5, 25);
+    VkDescriptorSet ds_bf16     = ctx.allocate_and_update_set(dpool, p_bf16,     {buf_X_bf16.handle, buf_W_bf16.handle, buf_Y.handle});
+    VkDescriptorSet ds_w8a16    = ctx.allocate_and_update_set(dpool, p_w8a16,    {buf_X_bf16.handle, buf_W_i8.handle, buf_sW_f32.handle, buf_Y.handle});
+    VkDescriptorSet ds_w4a16    = ctx.allocate_and_update_set(dpool, p_w4a16,    {buf_X_bf16.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_Y.handle});
+    VkDescriptorSet ds_w4a8     = ctx.allocate_and_update_set(dpool, p_w4a8,     {buf_X_i8.handle, buf_sX.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_Y.handle});
+    VkDescriptorSet ds_w4a8_g32 = ctx.allocate_and_update_set(dpool, p_w4a8_g32, {buf_X_i8.handle, buf_sX.handle, buf_W_i4.handle, buf_sW_f16.handle, buf_Y.handle});
     VkQueryPool qpool = ctx.create_timestamp_pool(2);
     VkCommandBuffer cmd = ctx.alloc_cmd();
 
@@ -681,6 +767,33 @@ static void verify_and_bench_gemvs(VkContext& ctx, std::ofstream& csv) {
     verify_one("W8A16 GEMV",     p_w8a16, ds_w8a16, true,  r_w8);
     verify_one("W4A16 G64 GEMV", p_w4a16, ds_w4a16, true,  r_w4);
     verify_one("W4A8 DP4A GEMV", p_w4a8,  ds_w4a8,  true,  r_w4a8);
+    {
+        // Repack slot 0 as Q4_G32 SWAR-interleaved [N, K/8] and verify gemv_w4a8_g32_dp4a
+        std::vector<float> r_w4a8_g32(vN, 0.0f);
+        for (uint32_t n = 0; n < vN; ++n) {
+            float acc = 0.0f;
+            for (uint32_t g = 0; g < vK / 32; ++g) {
+                float gmax = 0.0f;
+                for (uint32_t j = 0; j < 32; ++j) gmax = std::max(gmax, std::abs(hW[n * vK + g * 32 + j]));
+                uint16_t sch = f32_to_fp16(gmax / 7.0f);
+                psW_f16[n * (vK / 32) + g] = sch;
+                float sce = fp16_to_f32(sch);
+                int32_t d = 0;
+                for (uint32_t u = 0; u < 4; ++u) {
+                    int8_t q8[8];
+                    for (uint32_t b = 0; b < 8; ++b) {
+                        uint32_t k = g * 32 + u * 8 + b;
+                        q8[b] = static_cast<int8_t>(std::clamp<int>(std::lround(hW[n * vK + k] / sce), -7, 7));
+                        d += int32_t(pX_i8[k]) * int32_t(q8[b]);
+                    }
+                    pW_i4[n * (vK / 8) + g * 4 + u] = pack_swar8(q8);
+                }
+                acc += static_cast<float>(d) * sce;
+            }
+            r_w4a8_g32[n] = acc * psX[0];
+        }
+        verify_one("W4A8 G32 SWAR", p_w4a8_g32, ds_w4a8_g32, true, r_w4a8_g32);
+    }
 
     std::memset(buf_W_bf16.mapped, 0x3C, ring_bytes);
     std::memset(buf_W_i8.mapped,   0x12, ring_bytes);
@@ -732,39 +845,45 @@ static void verify_and_bench_gemvs(VkContext& ctx, std::ofstream& csv) {
         return run(iters, true);
     };
 
-    double tok_bf16 = 0, tok_w8 = 0, tok_w4 = 0, tok_w4a8 = 0;
-    std::printf("\n  %-18s | %-16s | %-16s | %-16s | %-16s\n",
-                "Decoder Shape", "BF16 (ms/GBs)", "W8A16 (ms/GBs)", "W4A16 (ms/GBs)", "W4A8DP4A(ms/GBs)");
+    double tok_bf16 = 0, tok_w8 = 0, tok_w4 = 0, tok_w4a8 = 0, tok_w4a8_g32 = 0;
+    std::printf("\n  %-18s | %-15s | %-15s | %-15s | %-15s | %-15s\n",
+                "Decoder Shape", "BF16(ms/GBs)", "W8A16(ms/GBs)", "W4A16(ms/GBs)", "W4A8G64(ms/GBs)", "W4A8G32(ms/GBs)");
     for (const auto& s : dshapes) {
-        double b_bf16 = double(s.N) * s.K * 2.0;
-        double b_w8   = double(s.N) * s.K * 1.0;
-        double b_w4   = double(s.N) * s.K * 0.53125;
+        double b_bf16  = double(s.N) * s.K * 2.0;
+        double b_w8    = double(s.N) * s.K * 1.0;
+        double b_w4    = double(s.N) * s.K * 0.53125;
+        double b_w4g32 = double(s.N) * s.K * 0.5625;
 
-        double t_bf   = bench_gemv(p_bf16,  ds_bf16,  s.N, s.K, uint64_t(s.N) * s.K * 2, s.N * (s.K / 4), 0, false);
-        double t_w8   = bench_gemv(p_w8a16, ds_w8a16, s.N, s.K, uint64_t(s.N) * s.K * 1, s.N * (s.K / 4), s.N, true);
-        double t_w4   = bench_gemv(p_w4a16, ds_w4a16, s.N, s.K, uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 64), true);
-        double t_w4a8 = bench_gemv(p_w4a8,  ds_w4a8,  s.N, s.K, uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 64), true);
+        double t_bf      = bench_gemv(p_bf16,     ds_bf16,     s.N, s.K, uint64_t(s.N) * s.K * 2, s.N * (s.K / 4), 0, false);
+        double t_w8      = bench_gemv(p_w8a16,    ds_w8a16,    s.N, s.K, uint64_t(s.N) * s.K * 1, s.N * (s.K / 4), s.N, true);
+        double t_w4      = bench_gemv(p_w4a16,    ds_w4a16,    s.N, s.K, uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 64), true);
+        double t_w4a8    = bench_gemv(p_w4a8,     ds_w4a8,     s.N, s.K, uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 64), true);
+        double t_w4a8g32 = bench_gemv(p_w4a8_g32, ds_w4a8_g32, s.N, s.K, uint64_t(s.N) * (s.K / 2), s.N * (s.K / 8), s.N * (s.K / 32), true);
 
-        tok_bf16 += t_bf   * s.mult;
-        tok_w8   += t_w8   * s.mult;
-        tok_w4   += t_w4   * s.mult;
-        tok_w4a8 += t_w4a8 * s.mult;
+        tok_bf16     += t_bf      * s.mult;
+        tok_w8       += t_w8      * s.mult;
+        tok_w4       += t_w4      * s.mult;
+        tok_w4a8     += t_w4a8    * s.mult;
+        tok_w4a8_g32 += t_w4a8g32 * s.mult;
 
         auto gb = [](double bytes, double ms) { return (bytes / 1e9) / (ms * 1e-3); };
-        std::printf("  %-18s | %5.3fms/%5.1fGBs | %5.3fms/%5.1fGBs | %5.3fms/%5.1fGBs | %5.3fms/%5.1fGBs\n",
-                    s.tag, t_bf, gb(b_bf16, t_bf), t_w8, gb(b_w8, t_w8), t_w4, gb(b_w4, t_w4), t_w4a8, gb(b_w4, t_w4a8));
+        std::printf("  %-18s | %5.3fms/%4.1fGBs | %5.3fms/%4.1fGBs | %5.3fms/%4.1fGBs | %5.3fms/%4.1fGBs | %5.3fms/%4.1fGBs\n",
+                    s.tag, t_bf, gb(b_bf16, t_bf), t_w8, gb(b_w8, t_w8), t_w4, gb(b_w4, t_w4),
+                    t_w4a8, gb(b_w4, t_w4a8), t_w4a8g32, gb(b_w4g32, t_w4a8g32));
 
-        csv << "gemv_bf16,"  << s.tag << ",1," << s.N << "," << s.K << "," << t_bf   << ",0," << gb(b_bf16, t_bf)   << "\n";
-        csv << "gemv_w8a16," << s.tag << ",1," << s.N << "," << s.K << "," << t_w8   << ",0," << gb(b_w8, t_w8)     << "\n";
-        csv << "gemv_w4a16," << s.tag << ",1," << s.N << "," << s.K << "," << t_w4   << ",0," << gb(b_w4, t_w4)     << "\n";
-        csv << "gemv_w4a8,"  << s.tag << ",1," << s.N << "," << s.K << "," << t_w4a8 << ",0," << gb(b_w4, t_w4a8)   << "\n";
+        csv << "gemv_bf16,"     << s.tag << ",1," << s.N << "," << s.K << "," << t_bf      << ",0," << gb(b_bf16,  t_bf)      << "\n";
+        csv << "gemv_w8a16,"    << s.tag << ",1," << s.N << "," << s.K << "," << t_w8      << ",0," << gb(b_w8,    t_w8)      << "\n";
+        csv << "gemv_w4a16,"    << s.tag << ",1," << s.N << "," << s.K << "," << t_w4      << ",0," << gb(b_w4,    t_w4)      << "\n";
+        csv << "gemv_w4a8,"     << s.tag << ",1," << s.N << "," << s.K << "," << t_w4a8    << ",0," << gb(b_w4,    t_w4a8)    << "\n";
+        csv << "gemv_w4a8_g32," << s.tag << ",1," << s.N << "," << s.K << "," << t_w4a8g32 << ",0," << gb(b_w4g32, t_w4a8g32) << "\n";
     }
 
     std::printf("\n  --- Projected Decoder Core GEMVs per Token (8 Layers + LM Head, Cold-Cache Streaming) ---\n");
-    std::printf("  BF16     : %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms\n", tok_bf16, 1000.0 / tok_bf16, tok_bf16 * 100.0);
-    std::printf("  W8A16    : %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms (%.2fx)\n", tok_w8, 1000.0 / tok_w8, tok_w8 * 100.0, tok_bf16 / tok_w8);
-    std::printf("  W4A16 G64: %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms (%.2fx)\n", tok_w4, 1000.0 / tok_w4, tok_w4 * 100.0, tok_bf16 / tok_w4);
-    std::printf("  W4A8 DP4A: %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms (%.2fx)\n", tok_w4a8, 1000.0 / tok_w4a8, tok_w4a8 * 100.0, tok_bf16 / tok_w4a8);
+    std::printf("  BF16         : %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms\n", tok_bf16, 1000.0 / tok_bf16, tok_bf16 * 100.0);
+    std::printf("  W8A16        : %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms (%.2fx)\n", tok_w8, 1000.0 / tok_w8, tok_w8 * 100.0, tok_bf16 / tok_w8);
+    std::printf("  W4A16 G64    : %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms (%.2fx)\n", tok_w4, 1000.0 / tok_w4, tok_w4 * 100.0, tok_bf16 / tok_w4);
+    std::printf("  W4A8 G64 DP4A: %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms (%.2fx)\n", tok_w4a8, 1000.0 / tok_w4a8, tok_w4a8 * 100.0, tok_bf16 / tok_w4a8);
+    std::printf("  W4A8 G32 SWAR: %6.3f ms/tok (%6.1f tok/s) | 100 tok = %6.1f ms (%.2fx)\n", tok_w4a8_g32, 1000.0 / tok_w4a8_g32, tok_w4a8_g32 * 100.0, tok_bf16 / tok_w4a8_g32);
 
     vkDestroyQueryPool(ctx.device(), qpool, nullptr);
     vkDestroyDescriptorPool(ctx.device(), dpool, nullptr);
@@ -773,6 +892,7 @@ static void verify_and_bench_gemvs(VkContext& ctx, std::ofstream& csv) {
     ctx.destroy_pipeline(p_w8a16);
     ctx.destroy_pipeline(p_w4a16);
     ctx.destroy_pipeline(p_w4a8);
+    ctx.destroy_pipeline(p_w4a8_g32);
     ctx.destroy_buffer(buf_X_bf16);
     ctx.destroy_buffer(buf_X_i8);
     ctx.destroy_buffer(buf_sX);

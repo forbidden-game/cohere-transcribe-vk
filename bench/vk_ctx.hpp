@@ -42,7 +42,8 @@ public:
         uint32_t storage_buffer_count,
         uint32_t push_constant_size,
         uint32_t required_subgroup_size = 0,
-        uint32_t spec_local_size_x = 0);
+        uint32_t spec_local_size_x = 0,
+        uint32_t spec_const1 = 0);
     void destroy_pipeline(ComputePipeline& p);
 
     VkDescriptorPool create_descriptor_pool(uint32_t max_sets, uint32_t max_storage_buffers);

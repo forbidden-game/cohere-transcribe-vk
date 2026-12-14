@@ -1,0 +1,113 @@
+#version 460 core
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_shader_subgroup_basic : require
+
+// Zero-BF16, Zero-spill (1x1 accumulator/subgroup) RowMajor W4A8 G32 INT8 CoopMat GEMM:
+//   - Tile: BM=32, BN=32, BK=32; WG = 16 subgroups (4 in M x 4 in N, 256 threads at sg=16).
+//   - Each subgroup owns ONE 8x8 accumulator -> eliminates GRF register spills on Intel Xe (GRF=128).
+//   - Same W_packed[K, N/8] (SWAR interleaved) + sW[K/32, N] layout as Tier-2 DP4A!
+layout(local_size_x_id = 0, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufA  { uint A_u32[]; };     // [M, K/4]
+layout(binding = 1, std430) readonly buffer BufSA { float sA[]; };       // [M]
+layout(binding = 2, std430) readonly buffer BufW  { uint W_packed[]; };  // [K, N/8] SWAR-interleaved
+layout(binding = 3, std430) readonly buffer BufSW { float16_t sW[]; };   // [K/32, N]
+layout(binding = 4, std430) writeonly buffer BufC { float C[]; };
+
+layout(push_constant) uniform PC {
+    uint M;
+    uint N;
+    uint K;
+    uint w_offset_u32;
+    uint s_offset_elems;
+};
+
+const uint BM = 32u;
+const uint BN = 32u;
+const uint BK = 32u;
+
+shared uint  shA_u32[BM * (BK / 4u)]; // 256 uint32 = 1 KiB
+shared uint  shB_u32[BK * (BN / 4u)]; // 256 uint32 = 1 KiB
+shared float shSW[8u * BN];           // 256 float  = 1 KiB
+shared float sC[BM * BN];             // 1024 float = 4 KiB (Total SLM = 7 KiB!)
+
+void main() {
+    uint tile_m = gl_WorkGroupID.y * BM;
+    uint tile_n = gl_WorkGroupID.x * BN;
+    uint tid = gl_LocalInvocationID.x;
+    uint wg_size = gl_WorkGroupSize.x;
+
+    uint sg_id = gl_SubgroupID;
+    uint sg_m = (sg_id >> 2u) * 8u; // 0, 8, 16, 24
+    uint sg_n = (sg_id & 3u) * 8u;  // 0, 8, 16, 24
+
+    uint K4  = K >> 2u;
+    uint N8  = N >> 3u;
+    uint tn8 = tile_n >> 3u;
+
+    coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator> acc =
+        coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator>(0.0);
+    const coopmat<int, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator> zero_i =
+        coopmat<int, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator>(0);
+
+    for (uint kb = 0u; kb < K; kb += BK) {
+        uint kb4 = kb >> 2u;
+        uint g   = kb >> 5u;
+
+        // 1. Load shA_u32 [32, 8] = 256 uint32 (1 word/thread at wg=256)
+        for (uint idx = tid; idx < 256u; idx += wg_size) {
+            uint r  = idx >> 3u;
+            uint c4 = idx & 7u;
+            uint gr = tile_m + r;
+            shA_u32[idx] = (gr < M) ? A_u32[gr * K4 + kb4 + c4] : 0u;
+        }
+
+        // 2. Load W_packed [32, 4] = 128 uint32 -> 3-insn SWAR unpack into shB_u32 [32, 8]
+        if (tid < 128u) {
+            uint rk  = tid >> 2u;
+            uint cn8 = tid & 3u;
+            uint p   = W_packed[w_offset_u32 + (kb + rk) * N8 + tn8 + cn8];
+            uint lo4 = ((p & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint hi4 = (((p >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+            uint dst = rk * 8u + (cn8 << 1u);
+            shB_u32[dst + 0u] = lo4;
+            shB_u32[dst + 1u] = hi4;
+        } else if (tid < 160u) {
+            // 32 threads load sW[g, tile_n..tile_n+31] and broadcast to 8 rows in parallel!
+            uint c = tid - 128u;
+            float sc = float(sW[s_offset_elems + g * N + tile_n + c]);
+            for (uint r = 0u; r < 8u; ++r) {
+                shSW[r * BN + c] = sc;
+            }
+        }
+        barrier();
+
+        coopmat<int8_t, gl_ScopeSubgroup, 8, 32, gl_MatrixUseA> matA;
+        coopmat<int8_t, gl_ScopeSubgroup, 32, 8, gl_MatrixUseB> matB;
+        coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator> matSW;
+
+        coopMatLoad(matA, shA_u32, sg_m * 8u, 8u, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(matB, shB_u32, sg_n >> 2u, 8u, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(matSW, shSW, sg_n, BN, gl_CooperativeMatrixLayoutRowMajor);
+        coopmat<int, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator> tmp = coopMatMulAdd(matA, matB, zero_i);
+        acc += coopmat<float, gl_ScopeSubgroup, 8, 8, gl_MatrixUseAccumulator>(tmp) * matSW;
+
+        barrier();
+    }
+
+    coopMatStore(acc, sC, sg_m * BN + sg_n, BN, gl_CooperativeMatrixLayoutRowMajor);
+    barrier();
+
+    for (uint idx = tid; idx < BM * BN; idx += wg_size) {
+        uint r  = idx >> 5u;
+        uint c  = idx & 31u;
+        uint gr = tile_m + r;
+        uint gn = tile_n + c;
+        if (gr < M && gn < N) {
+            C[gr * N + gn] = sC[idx] * sA[gr];
+        }
+    }
+}
