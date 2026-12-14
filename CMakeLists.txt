@@ -1,9 +1,50 @@
 cmake_minimum_required(VERSION 3.24)
-project(cohere_transcribe_vk LANGUAGES CXX)
+project(cohere_transcribe_vk LANGUAGES C CXX)
 
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# --- Pure C11 Engine Core (M1+) ---
+if(WIN32)
+    set(CT2VK_PAL_SRC engine/pal/pal_win32.c)
+else()
+    set(CT2VK_PAL_SRC engine/pal/pal_linux.c)
+endif()
+
+add_library(ct2vk_core STATIC
+    ${CT2VK_PAL_SRC}
+    engine/format/sha256.c
+    engine/format/ct2vk_file.c
+    engine/audio/wav.c
+    engine/audio/chunker.c
+    engine/audio/mel.c
+    engine/tokenizer/spm.c
+)
+target_include_directories(ct2vk_core
+    PUBLIC  "${CMAKE_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_SOURCE_DIR}/engine"
+)
+if(MSVC)
+    target_compile_options(ct2vk_core PRIVATE /W4 /WX)
+else()
+    target_compile_options(ct2vk_core PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic)
+    target_link_libraries(ct2vk_core PUBLIC m pthread)
+endif()
+
+add_executable(test_m1 tests/test_m1.c)
+target_include_directories(test_m1 PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/engine")
+if(MSVC)
+    target_compile_options(test_m1 PRIVATE /W4 /WX)
+else()
+    target_compile_options(test_m1 PRIVATE -O3 -Wall -Wextra -Werror -Wpedantic)
+endif()
+target_link_libraries(test_m1 PRIVATE ct2vk_core)
+
+# --- Hardware Microbenchmark Suite (bench/) ---
 
 find_library(VULKAN_LIB NAMES vulkan REQUIRED)
 find_program(GLSLANG_VALIDATOR NAMES glslangValidator REQUIRED)
