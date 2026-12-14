@@ -1,0 +1,36 @@
+#version 460 core
+
+// Folded Conformer DepthwiseConv1D (same zero-padding, BN folded into W & B) + SiLU.
+// Input X[T, C], W[C, K], B[C] -> Output Y[T, C].
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX { float X[]; };
+layout(binding = 1, std430) readonly  buffer BufW { float W[]; };
+layout(binding = 2, std430) readonly  buffer BufB { float B[]; };
+layout(binding = 3, std430) writeonly buffer BufY { float Y[]; };
+
+layout(push_constant) uniform PC {
+    uint T;
+    uint C;
+    uint K; // kernel_size = 9 (odd, pad = K/2 = 4)
+};
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint total = T * C;
+    if (idx >= total) return;
+
+    uint t = idx / C;
+    uint c = idx - t * C;
+    int pad = int(K >> 1u);
+    uint w_base = c * K;
+
+    float acc = B[c];
+    for (uint k = 0u; k < K; ++k) {
+        int ti = int(t) + int(k) - pad;
+        if (ti >= 0 && ti < int(T)) {
+            acc += X[uint(ti) * C + c] * W[w_base + k];
+        }
+    }
+    Y[idx] = acc / (1.0 + exp(-acc)); // SiLU
+}

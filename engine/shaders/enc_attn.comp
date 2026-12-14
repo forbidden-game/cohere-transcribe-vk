@@ -1,0 +1,123 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Exact FP32 Bidirectional Multi-Head Self-Attention (online chunked softmax, arbitrary T):
+//   Input : Q, K, V in [H, T, D] (D <= 256)
+//   Output: Out in [T, H*D] (ready for o_proj!)
+// Dispatch: gx = T, gy = H, gz = 1; WG = 128 threads.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufQ { float Q[]; };
+layout(binding = 1, std430) readonly  buffer BufK { float K[]; };
+layout(binding = 2, std430) readonly  buffer BufV { float V[]; };
+layout(binding = 3, std430) writeonly buffer BufO { float Out[]; };
+
+layout(push_constant) uniform PC {
+    uint  T;
+    uint  H;
+    uint  D;
+    float scale; // 1.0 / sqrt(D)
+};
+
+const uint BLOCK_K = 128u;
+shared float s_q[256];
+shared float s_scores[BLOCK_K];
+shared float s_red[32];
+shared float s_new_max;
+shared float s_bsum;
+
+void main() {
+    uint t = gl_WorkGroupID.x;
+    uint h = gl_WorkGroupID.y;
+    if (t >= T || h >= H) return;
+
+    uint tid = gl_LocalInvocationID.x;
+    uint sg_id = gl_SubgroupID;
+    uint lane = gl_SubgroupInvocationID;
+    uint sg_size = gl_SubgroupSize;
+    uint num_sg = gl_NumSubgroups;
+
+    uint head_base = h * T * D;
+    uint q_base = head_base + t * D;
+
+    // Load Q[h, t, 0..D-1] into shared memory
+    for (uint d = tid; d < D; d += 128u) {
+        s_q[d] = Q[q_base + d];
+    }
+    barrier();
+
+    // Up to 2 output dims per thread (supports D <= 256)
+    float out0 = 0.0;
+    float out1 = 0.0;
+    uint d0 = tid;
+    uint d1 = tid + 128u;
+
+    float running_max = -3.402823466e+38;
+    float running_sum = 0.0;
+
+    for (uint kb = 0u; kb < T; kb += BLOCK_K) {
+        uint blen = min(BLOCK_K, T - kb);
+
+        // 1. Subgroups compute dot(Q[h, t], K[h, kb + j]) * scale in parallel
+        for (uint j = sg_id; j < blen; j += num_sg) {
+            uint k_base = head_base + (kb + j) * D;
+            float dot_acc = 0.0;
+            for (uint d = lane; d < D; d += sg_size) {
+                dot_acc += s_q[d] * K[k_base + d];
+            }
+            float total = subgroupAdd(dot_acc);
+            if (subgroupElect()) {
+                s_scores[j] = total * scale;
+            }
+        }
+        barrier();
+
+        // 2. Block max
+        float local_max = (tid < blen) ? s_scores[tid] : -3.402823466e+38;
+        float sg_max = subgroupMax(local_max);
+        if (subgroupElect()) s_red[sg_id] = sg_max;
+        barrier();
+
+        if (tid == 0u) {
+            float bmax = -3.402823466e+38;
+            for (uint s = 0u; s < num_sg; ++s) bmax = max(bmax, s_red[s]);
+            s_new_max = max(running_max, bmax);
+        }
+        barrier();
+        float new_max = s_new_max;
+
+        // 3. Exponentiate & block sum
+        float p_val = (tid < blen) ? exp(s_scores[tid] - new_max) : 0.0;
+        if (tid < blen) s_scores[tid] = p_val;
+        float sg_sum = subgroupAdd(p_val);
+        if (subgroupElect()) s_red[sg_id] = sg_sum;
+        barrier();
+
+        if (tid == 0u) {
+            float bsum = 0.0;
+            for (uint s = 0u; s < num_sg; ++s) bsum += s_red[s];
+            s_bsum = bsum;
+        }
+        barrier();
+
+        float alpha = (running_sum > 0.0) ? exp(running_max - new_max) : 0.0;
+        out0 *= alpha;
+        out1 *= alpha;
+        running_sum = running_sum * alpha + s_bsum;
+        running_max = new_max;
+
+        // 4. Accumulate weighted V[h, kb + j, d]
+        for (uint j = 0u; j < blen; ++j) {
+            float w = s_scores[j];
+            uint v_base = head_base + (kb + j) * D;
+            if (d0 < D) out0 += w * V[v_base + d0];
+            if (d1 < D) out1 += w * V[v_base + d1];
+        }
+        barrier();
+    }
+
+    float inv_sum = 1.0 / running_sum;
+    uint out_base = t * (H * D) + h * D;
+    if (d0 < D) Out[out_base + d0] = out0 * inv_sum;
+    if (d1 < D) Out[out_base + d1] = out1 * inv_sum;
+}

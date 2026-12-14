@@ -1,0 +1,100 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// Portable Vulkan 1.3 tiled F16-weight GEMM: C[M, N] = A_f32[M, K] @ W_f16[N, K]^T (+ bias / residual).
+// Used for pre_encode.out (4096->1280), encoder_bridge (1280->1024), and F16_REF bring-up parity.
+// Tile: BM=32, BN=32, BK=16; WG=128 threads (16 in N x 8 in M), each thread computes 4x2 outputs.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly buffer BufA    { float A[]; };       // [M, K]
+layout(binding = 1, std430) readonly buffer BufW    { float16_t W[]; };   // [N, K]
+layout(binding = 2, std430) readonly buffer BufBias { float Bias[]; };    // [N]
+layout(binding = 3, std430) buffer          BufC    { float C[]; };       // [M, N]
+
+layout(push_constant) uniform PC {
+    uint  M;
+    uint  N;
+    uint  K;
+    uint  has_bias;
+    float res_scale;
+};
+
+const uint BM = 32u;
+const uint BN = 32u;
+const uint BK = 16u;
+
+shared float shA[BM * BK];
+shared float shW[BN * BK];
+
+void main() {
+    uint tile_m = gl_WorkGroupID.y * BM;
+    uint tile_n = gl_WorkGroupID.x * BN;
+    uint tid = gl_LocalInvocationID.x;
+
+    uint tx = tid & 15u;  // 0..15 -> 2 N cols
+    uint ty = tid >> 4u;  // 0..7  -> 4 M rows
+    uint m0 = ty * 4u;
+    uint n0 = tx * 2u;
+
+    float acc[4][2];
+    for (uint r = 0u; r < 4u; ++r) {
+        acc[r][0] = 0.0;
+        acc[r][1] = 0.0;
+    }
+
+    for (uint kb = 0u; kb < K; kb += BK) {
+        // Load shA [32, 16] = 512 floats (4 per thread)
+        for (uint idx = tid; idx < BM * BK; idx += 128u) {
+            uint r = idx >> 4u;
+            uint c = idx & 15u;
+            uint gr = tile_m + r;
+            uint gk = kb + c;
+            shA[idx] = (gr < M && gk < K) ? A[gr * K + gk] : 0.0;
+        }
+        // Load shW [32, 16] = 512 float16 -> float (4 per thread, coalesced along K)
+        for (uint idx = tid; idx < BN * BK; idx += 128u) {
+            uint n = idx >> 4u;
+            uint c = idx & 15u;
+            uint gn = tile_n + n;
+            uint gk = kb + c;
+            shW[idx] = (gn < N && gk < K) ? float(W[gn * K + gk]) : 0.0;
+        }
+        barrier();
+
+        for (uint k = 0u; k < BK; ++k) {
+            float a0 = shA[(m0 + 0u) * BK + k];
+            float a1 = shA[(m0 + 1u) * BK + k];
+            float a2 = shA[(m0 + 2u) * BK + k];
+            float a3 = shA[(m0 + 3u) * BK + k];
+            float w0 = shW[(n0 + 0u) * BK + k];
+            float w1 = shW[(n0 + 1u) * BK + k];
+
+            acc[0][0] += a0 * w0; acc[0][1] += a0 * w1;
+            acc[1][0] += a1 * w0; acc[1][1] += a1 * w1;
+            acc[2][0] += a2 * w0; acc[2][1] += a2 * w1;
+            acc[3][0] += a3 * w0; acc[3][1] += a3 * w1;
+        }
+        barrier();
+    }
+
+    float b0 = (has_bias != 0u && (tile_n + n0 + 0u) < N) ? Bias[tile_n + n0 + 0u] : 0.0;
+    float b1 = (has_bias != 0u && (tile_n + n0 + 1u) < N) ? Bias[tile_n + n0 + 1u] : 0.0;
+
+    for (uint r = 0u; r < 4u; ++r) {
+        uint gr = tile_m + m0 + r;
+        if (gr < M) {
+            uint gn0 = tile_n + n0 + 0u;
+            uint gn1 = tile_n + n0 + 1u;
+            if (gn0 < N) {
+                float v = acc[r][0] + b0;
+                if (res_scale != 0.0) C[gr * N + gn0] += res_scale * v;
+                else C[gr * N + gn0] = v;
+            }
+            if (gn1 < N) {
+                float v = acc[r][1] + b1;
+                if (res_scale != 0.0) C[gr * N + gn1] += res_scale * v;
+                else C[gr * N + gn1] = v;
+            }
+        }
+    }
+}

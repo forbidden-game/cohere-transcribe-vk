@@ -1,0 +1,24 @@
+#version 460 core
+
+// Conformer Conv GLU: X[T, 2*C] -> Y[T, C], Y[t, c] = X[t, c] * sigmoid(X[t, C + c]).
+// Matches torch.nn.functional.glu(x, dim=1) after [T, 2*C] layout.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX { float X[]; };
+layout(binding = 1, std430) writeonly buffer BufY { float Y[]; };
+
+layout(push_constant) uniform PC {
+    uint T;
+    uint C;
+};
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint total = T * C;
+    if (idx >= total) return;
+    uint t = idx / C;
+    uint c = idx - t * C;
+    float a = X[t * (2u * C) + c];
+    float b = X[t * (2u * C) + C + c];
+    Y[idx] = a / (1.0 + exp(-b));
+}

@@ -1,0 +1,60 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// pre_encode 1x1 Pointwise Conv2D + exact valid_T mask + SiLU, [T, C, F] layout:
+//   X[T, C_in, F], W[C_out, C_in] (from [C_out, C_in, 1, 1]), B[C_out] -> Y[T, C_out, F].
+// Dispatch: gx = ceil(C_out / 16), gy = T, gz = F; WG = (16, 1, 1)? Better:
+//   gx = ceil((T * F) / 16), gy = ceil(C_out / 16) -> clean 16x16 tiled matmul!
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX { float     X[]; };
+layout(binding = 1, std430) readonly  buffer BufW { float16_t W[]; };
+layout(binding = 2, std430) readonly  buffer BufB { float     B[]; };
+layout(binding = 3, std430) writeonly buffer BufY { float     Y[]; };
+
+layout(push_constant) uniform PC {
+    uint T;
+    uint F;
+    uint C_in;
+    uint C_out;
+    uint valid_T;
+};
+
+shared float shX[16][16]; // [k_local][tf_local]
+shared float shW[16][16]; // [cout_local][k_local]
+
+void main() {
+    uint lx = gl_LocalInvocationID.x; // 0..15 -> tf
+    uint ly = gl_LocalInvocationID.y; // 0..15 -> c_out
+    uint tf = gl_WorkGroupID.x * 16u + lx;
+    uint co = gl_WorkGroupID.y * 16u + ly;
+
+    uint total_tf = T * F;
+    uint t = tf / F;
+    uint f = tf - t * F;
+
+    float acc = 0.0;
+    for (uint kb = 0u; kb < C_in; kb += 16u) {
+        uint ci_x = kb + ly;
+        shX[ly][lx] = (tf < total_tf && ci_x < C_in) ? X[(t * C_in + ci_x) * F + f] : 0.0;
+
+        uint ci_w = kb + lx;
+        shW[ly][lx] = (co < C_out && ci_w < C_in) ? float(W[co * C_in + ci_w]) : 0.0;
+        barrier();
+
+        for (uint k = 0u; k < 16u; ++k) {
+            acc += shW[ly][k] * shX[k][lx];
+        }
+        barrier();
+    }
+
+    if (tf < total_tf && co < C_out) {
+        uint out_idx = (t * C_out + co) * F + f;
+        if (t >= valid_T) {
+            Y[out_idx] = 0.0;
+        } else {
+            float v = acc + B[co];
+            Y[out_idx] = v / (1.0 + exp(-v)); // SiLU
+        }
+    }
+}

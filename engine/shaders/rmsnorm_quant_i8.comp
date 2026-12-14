@@ -1,0 +1,73 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Fused RMSNorm(F32) + Dynamic Per-Token Symmetric INT8 Activation Quantization.
+// 1 workgroup per token row. Eliminates intermediate FP32 write/read before W4A8 GEMM/GEMV.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX  { float  X[]; };
+layout(binding = 1, std430) readonly  buffer BufW  { float  W[]; };
+layout(binding = 2, std430) writeonly buffer BufQ  { int8_t Q[]; };
+layout(binding = 3, std430) writeonly buffer BufSQ { float  sQ[]; };
+
+layout(push_constant) uniform PC {
+    uint  M;
+    uint  D;
+    float eps;
+};
+
+shared float s_red[32];
+shared float s_inv_rms;
+shared float s_scale;
+
+void main() {
+    uint row = gl_WorkGroupID.x;
+    if (row >= M) return;
+    uint tid = gl_LocalInvocationID.x;
+    uint base = row * D;
+
+    // Pass 1: RMS
+    float local_sq = 0.0;
+    for (uint i = tid; i < D; i += 256u) {
+        float v = X[base + i];
+        local_sq += v * v;
+    }
+    float sg_sq = subgroupAdd(local_sq);
+    if (subgroupElect()) s_red[gl_SubgroupID] = sg_sq;
+    barrier();
+
+    if (tid == 0u) {
+        float tot = 0.0;
+        for (uint s = 0u; s < gl_NumSubgroups; ++s) tot += s_red[s];
+        s_inv_rms = inversesqrt(tot / float(D) + eps);
+    }
+    barrier();
+    float inv_rms = s_inv_rms;
+
+    // Pass 2: row absmax of RMSNorm output
+    float local_max = 0.0;
+    for (uint i = tid; i < D; i += 256u) {
+        float y = X[base + i] * inv_rms * W[i];
+        local_max = max(local_max, abs(y));
+    }
+    float sg_max = subgroupMax(local_max);
+    if (subgroupElect()) s_red[gl_SubgroupID] = sg_max;
+    barrier();
+
+    if (tid == 0u) {
+        float rmax = 0.0;
+        for (uint s = 0u; s < gl_NumSubgroups; ++s) rmax = max(rmax, s_red[s]);
+        float sc = (rmax > 1e-8) ? (rmax / 127.0) : (1e-8 / 127.0);
+        s_scale = sc;
+        sQ[row] = sc;
+    }
+    barrier();
+
+    float inv_sc = 1.0 / s_scale;
+    for (uint i = tid; i < D; i += 256u) {
+        float y = X[base + i] * inv_rms * W[i];
+        float q = clamp(round(y * inv_sc), -127.0, 127.0);
+        Q[base + i] = int8_t(int(q));
+    }
+}

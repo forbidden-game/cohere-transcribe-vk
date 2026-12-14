@@ -1,0 +1,61 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// pre_encode Stride-2 3x3 Conv2D (pad=1), [T, C, F] layout:
+//   - depthwise == 0: standard Conv2D (conv0: Cin=1 -> Cout=256), W[Cout, 1, 3, 3]
+//   - depthwise == 1: depthwise Conv2D (conv2/conv5: C=256 -> 256), W[C, 1, 3, 3]
+// Applies exact upstream masking (zeroes t >= valid_T_out) and optional SiLU.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX { float     X[]; }; // [T_in, C_in, F_in]
+layout(binding = 1, std430) readonly  buffer BufW { float16_t W[]; }; // [C_out, 1, 3, 3]
+layout(binding = 2, std430) readonly  buffer BufB { float     B[]; }; // [C_out]
+layout(binding = 3, std430) writeonly buffer BufY { float     Y[]; }; // [T_out, C_out, F_out]
+
+layout(push_constant) uniform PC {
+    uint T_in;
+    uint F_in;
+    uint C_in;
+    uint T_out;
+    uint F_out;
+    uint C_out;
+    uint valid_T_out;
+    uint depthwise;
+    uint apply_silu;
+};
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint total = T_out * C_out * F_out;
+    if (idx >= total) return;
+
+    uint f_out = idx % F_out;
+    uint tmp   = idx / F_out;
+    uint c_out = tmp % C_out;
+    uint t_out = tmp / C_out;
+
+    if (t_out >= valid_T_out) {
+        Y[idx] = 0.0;
+        return;
+    }
+
+    uint c_in = (depthwise != 0u) ? c_out : 0u;
+    uint w_base = c_out * 9u;
+    float acc = B[c_out];
+
+    for (int kt = 0; kt < 3; ++kt) {
+        int ti = int(t_out) * 2 + kt - 1;
+        if (ti < 0 || ti >= int(T_in)) continue;
+        uint row_base = (uint(ti) * C_in + c_in) * F_in;
+        for (int kf = 0; kf < 3; ++kf) {
+            int fi = int(f_out) * 2 + kf - 1;
+            if (fi < 0 || fi >= int(F_in)) continue;
+            acc += X[row_base + uint(fi)] * float(W[w_base + uint(kt * 3 + kf)]);
+        }
+    }
+
+    if (apply_silu != 0u) {
+        acc = acc / (1.0 + exp(-acc));
+    }
+    Y[idx] = acc;
+}

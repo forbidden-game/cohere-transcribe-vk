@@ -1,0 +1,54 @@
+#version 460 core
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Fused SwiGLU + Dynamic Per-Token INT8 Quantization:
+//   y[m, d] = SiLU(Gate[m, d]) * Up[m, d] -> Q[m, d] (int8), sQ[m] (float).
+// 1 workgroup per token row.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufG  { float  Gate[]; };
+layout(binding = 1, std430) readonly  buffer BufU  { float  Up[]; };
+layout(binding = 2, std430) writeonly buffer BufQ  { int8_t Q[]; };
+layout(binding = 3, std430) writeonly buffer BufSQ { float  sQ[]; };
+
+layout(push_constant) uniform PC {
+    uint M;
+    uint D;
+};
+
+shared float s_max[32];
+
+void main() {
+    uint row = gl_WorkGroupID.x;
+    if (row >= M) return;
+    uint tid = gl_LocalInvocationID.x;
+    uint base = row * D;
+
+    float local_max = 0.0;
+    for (uint i = tid; i < D; i += 256u) {
+        float g = Gate[base + i];
+        float y = (g / (1.0 + exp(-g))) * Up[base + i];
+        local_max = max(local_max, abs(y));
+    }
+    float sg_max = subgroupMax(local_max);
+    if (subgroupElect()) s_max[gl_SubgroupID] = sg_max;
+    barrier();
+
+    if (tid == 0u) {
+        float rmax = 0.0;
+        for (uint s = 0u; s < gl_NumSubgroups; ++s) rmax = max(rmax, s_max[s]);
+        float sc = (rmax > 1e-8) ? (rmax / 127.0) : (1e-8 / 127.0);
+        s_max[0] = sc;
+        sQ[row] = sc;
+    }
+    barrier();
+
+    float inv_sc = 1.0 / s_max[0];
+    for (uint i = tid; i < D; i += 256u) {
+        float g = Gate[base + i];
+        float y = (g / (1.0 + exp(-g))) * Up[base + i];
+        float q = clamp(round(y * inv_sc), -127.0, 127.0);
+        Q[base + i] = int8_t(int(q));
+    }
+}

@@ -1,0 +1,45 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// RMSNorm(F32 -> F32): 1 workgroup per token row.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX { float X[]; };
+layout(binding = 1, std430) readonly  buffer BufW { float W[]; };
+layout(binding = 2, std430) writeonly buffer BufY { float Y[]; };
+
+layout(push_constant) uniform PC {
+    uint  M;
+    uint  D;
+    float eps;
+};
+
+shared float s_sum[32];
+
+void main() {
+    uint row = gl_WorkGroupID.x;
+    if (row >= M) return;
+    uint tid = gl_LocalInvocationID.x;
+    uint base = row * D;
+
+    float local_sq = 0.0;
+    for (uint i = tid; i < D; i += 256u) {
+        float v = X[base + i];
+        local_sq += v * v;
+    }
+    float sg_sq = subgroupAdd(local_sq);
+    if (subgroupElect()) s_sum[gl_SubgroupID] = sg_sq;
+    barrier();
+
+    if (tid == 0u) {
+        float tot = 0.0;
+        for (uint s = 0u; s < gl_NumSubgroups; ++s) tot += s_sum[s];
+        s_sum[0] = inversesqrt(tot / float(D) + eps);
+    }
+    barrier();
+
+    float inv_rms = s_sum[0];
+    for (uint i = tid; i < D; i += 256u) {
+        Y[base + i] = X[base + i] * inv_rms * W[i];
+    }
+}

@@ -1,0 +1,76 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Per-Head RMSNorm + NeoX Half-Split RoPE + Transpose [T, H*D] -> [H, T, D].
+// Supports optional norm (apply_norm!=0) and optional RoPE (apply_rope!=0), so Q, K, and V
+// share one clean shader (Encoder D=160, Decoder D=128).
+// Dispatch: gx = T, gy = H, gz = 1; local_size_x = 256 (supports D <= 256).
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufX { float X[]; };     // [T, H*D]
+layout(binding = 1, std430) readonly  buffer BufW { float W[]; };     // [D] (dummy if apply_norm==0)
+layout(binding = 2, std430) writeonly buffer BufY { float Y[]; };     // [H, T, D]
+
+layout(push_constant) uniform PC {
+    uint  T;
+    uint  H;
+    uint  D;
+    uint  pos_offset;
+    uint  apply_norm;
+    uint  apply_rope;
+    float eps;
+    float rope_theta;
+};
+
+shared float s_vec[256];
+shared float s_red[32];
+
+void main() {
+    uint t = gl_WorkGroupID.x;
+    uint h = gl_WorkGroupID.y;
+    if (t >= T || h >= H) return;
+    uint tid = gl_LocalInvocationID.x;
+
+    uint in_base = t * (H * D) + h * D;
+    float v = (tid < D) ? X[in_base + tid] : 0.0;
+
+    if (apply_norm != 0u) {
+        float sq = (tid < D) ? (v * v) : 0.0;
+        float sg_sq = subgroupAdd(sq);
+        if (subgroupElect()) s_red[gl_SubgroupID] = sg_sq;
+        barrier();
+
+        if (tid == 0u) {
+            float tot = 0.0;
+            for (uint s = 0u; s < gl_NumSubgroups; ++s) tot += s_red[s];
+            s_red[0] = inversesqrt(tot / float(D) + eps);
+        }
+        barrier();
+
+        if (tid < D) {
+            v = v * s_red[0] * W[tid];
+        }
+    }
+
+    if (tid < D) {
+        s_vec[tid] = v;
+    }
+    barrier();
+
+    uint out_base = (h * T + t) * D;
+    if (apply_rope != 0u) {
+        uint half_d = D >> 1u;
+        if (tid < half_d) {
+            float x1 = s_vec[tid];
+            float x2 = s_vec[tid + half_d];
+            float inv_freq = pow(rope_theta, -2.0 * float(tid) / float(D));
+            float ang = float(pos_offset + t) * inv_freq;
+            float c = cos(ang);
+            float s = sin(ang);
+            Y[out_base + tid]          = x1 * c - x2 * s;
+            Y[out_base + tid + half_d] = x2 * c + x1 * s;
+        }
+    } else if (tid < D) {
+        Y[out_base + tid] = s_vec[tid];
+    }
+}
