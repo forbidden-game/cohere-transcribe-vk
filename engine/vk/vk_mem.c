@@ -1,0 +1,311 @@
+#include "vk_mem.h"
+
+#include <string.h>
+
+static VkDeviceSize align_up_dev(VkDeviceSize v, VkDeviceSize a) {
+    return (v + a - 1u) & ~(a - 1u);
+}
+
+static int find_mem_type(const ct2vk_vk_ctx_t* ctx,
+                         uint32_t type_bits,
+                         VkMemoryPropertyFlags req_flags,
+                         uint32_t* out_idx) {
+    const VkPhysicalDeviceMemoryProperties* mp = &ctx->mem_props;
+    for (uint32_t i = 0; i < mp->memoryTypeCount; ++i) {
+        if ((type_bits & (1u << i)) &&
+            ((mp->memoryTypes[i].propertyFlags & req_flags) == req_flags)) {
+            *out_idx = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+ct2vk_status_t ct2vk_vk_buf_create(const ct2vk_vk_ctx_t* ctx,
+                                   VkDeviceSize size,
+                                   VkBufferUsageFlags usage,
+                                   int require_device_local,
+                                   int require_host_visible,
+                                   ct2vk_vk_buf_t* out_buf) {
+    if (!ctx || size == 0 || !out_buf) return CT2VK_ERR_INVALID_ARG;
+    memset(out_buf, 0, sizeof(*out_buf));
+
+    VkBufferCreateInfo bci = {0};
+    bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bci.size = size;
+    bci.usage = usage;
+    bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    VkResult r = vkCreateBuffer(ctx->device, &bci, NULL, &out_buf->buffer);
+    if (r != VK_SUCCESS) return ct2vk_vk_map_result(r);
+
+    VkMemoryRequirements req;
+    vkGetBufferMemoryRequirements(ctx->device, out_buf->buffer, &req);
+
+    uint32_t mem_idx = 0;
+    int found = 0;
+    VkMemoryPropertyFlags chosen_flags = 0;
+
+    if (require_device_local && require_host_visible) {
+        chosen_flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        found = find_mem_type(ctx, req.memoryTypeBits, chosen_flags, &mem_idx);
+    } else if (require_device_local) {
+        /* On UMA prefer DEVICE_LOCAL|HOST_VISIBLE|HOST_COHERENT for zero-copy access! */
+        if (ctx->info.is_uma) {
+            chosen_flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                           VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            found = find_mem_type(ctx, req.memoryTypeBits, chosen_flags, &mem_idx);
+        }
+        if (!found) {
+            chosen_flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+            found = find_mem_type(ctx, req.memoryTypeBits, chosen_flags, &mem_idx);
+        }
+    } else {
+        chosen_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        found = find_mem_type(ctx, req.memoryTypeBits, chosen_flags, &mem_idx);
+    }
+
+    if (!found) {
+        vkDestroyBuffer(ctx->device, out_buf->buffer, NULL);
+        memset(out_buf, 0, sizeof(*out_buf));
+        return CT2VK_ERR_VULKAN;
+    }
+
+    VkMemoryAllocateInfo mai = {0};
+    mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    mai.allocationSize = req.size;
+    mai.memoryTypeIndex = mem_idx;
+
+    r = vkAllocateMemory(ctx->device, &mai, NULL, &out_buf->memory);
+    if (r != VK_SUCCESS) {
+        vkDestroyBuffer(ctx->device, out_buf->buffer, NULL);
+        memset(out_buf, 0, sizeof(*out_buf));
+        return ct2vk_vk_map_result(r);
+    }
+
+    r = vkBindBufferMemory(ctx->device, out_buf->buffer, out_buf->memory, 0);
+    if (r != VK_SUCCESS) {
+        ct2vk_vk_buf_destroy(ctx, out_buf);
+        return ct2vk_vk_map_result(r);
+    }
+
+    out_buf->size = size;
+    VkMemoryPropertyFlags actual = ctx->mem_props.memoryTypes[mem_idx].propertyFlags;
+    out_buf->is_device_local = (actual & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) ? 1 : 0;
+
+    if (actual & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
+        r = vkMapMemory(ctx->device, out_buf->memory, 0, VK_WHOLE_SIZE, 0, &out_buf->mapped);
+        if (r != VK_SUCCESS) {
+            ct2vk_vk_buf_destroy(ctx, out_buf);
+            return ct2vk_vk_map_result(r);
+        }
+    }
+
+    return CT2VK_OK;
+}
+
+void ct2vk_vk_buf_destroy(const ct2vk_vk_ctx_t* ctx, ct2vk_vk_buf_t* buf) {
+    if (!ctx || !buf || ctx->device == VK_NULL_HANDLE) return;
+    if (buf->mapped && buf->memory != VK_NULL_HANDLE) {
+        vkUnmapMemory(ctx->device, buf->memory);
+    }
+    if (buf->buffer != VK_NULL_HANDLE) vkDestroyBuffer(ctx->device, buf->buffer, NULL);
+    if (buf->memory != VK_NULL_HANDLE) vkFreeMemory(ctx->device, buf->memory, NULL);
+    memset(buf, 0, sizeof(*buf));
+}
+
+static ct2vk_status_t copy_buffer_sync(const ct2vk_vk_ctx_t* ctx,
+                                       VkCommandPool cmd_pool,
+                                       VkBuffer src, VkDeviceSize src_off,
+                                       VkBuffer dst, VkDeviceSize dst_off,
+                                       VkDeviceSize bytes) {
+    VkCommandBufferAllocateInfo cbai = {0};
+    cbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cbai.commandPool = cmd_pool;
+    cbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cbai.commandBufferCount = 1;
+
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkResult r = vkAllocateCommandBuffers(ctx->device, &cbai, &cmd);
+    if (r != VK_SUCCESS) return ct2vk_vk_map_result(r);
+
+    VkCommandBufferBeginInfo bi = {0};
+    bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cmd, &bi);
+
+    VkBufferCopy region = {0};
+    region.srcOffset = src_off;
+    region.dstOffset = dst_off;
+    region.size = bytes;
+    vkCmdCopyBuffer(cmd, src, dst, 1, &region);
+    vkEndCommandBuffer(cmd);
+
+    VkFenceCreateInfo fci = {0};
+    fci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence = VK_NULL_HANDLE;
+    r = vkCreateFence(ctx->device, &fci, NULL, &fence);
+    if (r != VK_SUCCESS) {
+        vkFreeCommandBuffers(ctx->device, cmd_pool, 1, &cmd);
+        return ct2vk_vk_map_result(r);
+    }
+
+    VkSubmitInfo si = {0};
+    si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cmd;
+    r = vkQueueSubmit(ctx->queue, 1, &si, fence);
+    if (r == VK_SUCCESS) {
+        r = vkWaitForFences(ctx->device, 1, &fence, VK_TRUE, UINT64_MAX);
+    }
+
+    vkDestroyFence(ctx->device, fence, NULL);
+    vkFreeCommandBuffers(ctx->device, cmd_pool, 1, &cmd);
+    return ct2vk_vk_map_result(r);
+}
+
+ct2vk_status_t ct2vk_vk_weight_pool_init(const ct2vk_vk_ctx_t* ctx,
+                                         VkDeviceSize slab_bytes,
+                                         ct2vk_vk_weight_pool_t* out_pool) {
+    if (!ctx || !out_pool) return CT2VK_ERR_INVALID_ARG;
+    memset(out_pool, 0, sizeof(*out_pool));
+
+    VkDeviceSize cap = slab_bytes;
+    if (cap == 0 || cap > 256ull * 1024ull * 1024ull) {
+        cap = 256ull * 1024ull * 1024ull;
+    }
+    if (ctx->max_buffer_size > 0 && cap > ctx->max_buffer_size) {
+        cap = ctx->max_buffer_size & ~(VkDeviceSize)255u;
+    }
+    out_pool->slab_capacity = cap;
+
+    if (!ctx->info.is_uma) {
+        ct2vk_status_t st = ct2vk_vk_buf_create(
+            ctx, 32ull * 1024ull * 1024ull,
+            VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            0, 1, &out_pool->staging);
+        if (st != CT2VK_OK) return st;
+    }
+    return CT2VK_OK;
+}
+
+ct2vk_status_t ct2vk_vk_weight_pool_upload(const ct2vk_vk_ctx_t* ctx,
+                                           ct2vk_vk_weight_pool_t* pool,
+                                           VkCommandPool cmd_pool,
+                                           const void* src_host,
+                                           VkDeviceSize bytes,
+                                           ct2vk_vk_slice_t* out_slice) {
+    if (!ctx || !pool || !src_host || bytes == 0 || !out_slice) return CT2VK_ERR_INVALID_ARG;
+
+    VkDeviceSize align = (ctx->min_ssbo_align > 256u) ? ctx->min_ssbo_align : 256u;
+    VkDeviceSize aligned_bytes = align_up_dev(bytes, align);
+
+    /* Find or allocate a slab with enough room */
+    uint32_t sidx = pool->slab_count;
+    if (pool->slab_count > 0) {
+        uint32_t last = pool->slab_count - 1u;
+        if (pool->slab_used[last] + aligned_bytes <= pool->slabs[last].size) {
+            sidx = last;
+        }
+    }
+
+    if (sidx == pool->slab_count) {
+        if (pool->slab_count >= CT2VK_MAX_WEIGHT_SLABS) return CT2VK_ERR_OOM;
+        VkDeviceSize alloc_sz = (aligned_bytes > pool->slab_capacity) ? aligned_bytes : pool->slab_capacity;
+        ct2vk_status_t st = ct2vk_vk_buf_create(
+            ctx, alloc_sz,
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            1, 0, &pool->slabs[sidx]);
+        if (st != CT2VK_OK) return st;
+        pool->slab_used[sidx] = 0;
+        pool->slab_count++;
+    }
+
+    VkDeviceSize off = pool->slab_used[sidx];
+    ct2vk_status_t st = ct2vk_vk_upload_slice(
+        ctx, cmd_pool, &pool->staging, &pool->slabs[sidx], off, src_host, bytes);
+    if (st != CT2VK_OK) return st;
+
+    pool->slab_used[sidx] = off + aligned_bytes;
+    out_slice->buffer = pool->slabs[sidx].buffer;
+    out_slice->offset = off;
+    out_slice->size = bytes;
+    return CT2VK_OK;
+}
+
+void ct2vk_vk_weight_pool_finish_load(const ct2vk_vk_ctx_t* ctx, ct2vk_vk_weight_pool_t* pool) {
+    if (!ctx || !pool) return;
+    ct2vk_vk_buf_destroy(ctx, &pool->staging);
+}
+
+void ct2vk_vk_weight_pool_destroy(const ct2vk_vk_ctx_t* ctx, ct2vk_vk_weight_pool_t* pool) {
+    if (!ctx || !pool) return;
+    ct2vk_vk_buf_destroy(ctx, &pool->staging);
+    for (uint32_t i = 0; i < pool->slab_count; ++i) {
+        ct2vk_vk_buf_destroy(ctx, &pool->slabs[i]);
+    }
+    memset(pool, 0, sizeof(*pool));
+}
+
+ct2vk_status_t ct2vk_vk_upload_slice(const ct2vk_vk_ctx_t* ctx,
+                                     VkCommandPool cmd_pool,
+                                     ct2vk_vk_buf_t* staging,
+                                     const ct2vk_vk_buf_t* dst_buf,
+                                     VkDeviceSize dst_offset,
+                                     const void* src_host,
+                                     VkDeviceSize bytes) {
+    if (!ctx || !dst_buf || !src_host || bytes == 0) return CT2VK_ERR_INVALID_ARG;
+    if (dst_offset + bytes > dst_buf->size) return CT2VK_ERR_INVALID_ARG;
+
+    if (dst_buf->mapped) {
+        memcpy((uint8_t*)dst_buf->mapped + dst_offset, src_host, (size_t)bytes);
+        return CT2VK_OK;
+    }
+
+    if (!staging || !staging->mapped || staging->size == 0) return CT2VK_ERR_VULKAN;
+    const uint8_t* sp = (const uint8_t*)src_host;
+    VkDeviceSize done = 0;
+    while (done < bytes) {
+        VkDeviceSize chunk = bytes - done;
+        if (chunk > staging->size) chunk = staging->size;
+        memcpy(staging->mapped, sp + done, (size_t)chunk);
+        ct2vk_status_t st = copy_buffer_sync(ctx, cmd_pool, staging->buffer, 0,
+                                             dst_buf->buffer, dst_offset + done, chunk);
+        if (st != CT2VK_OK) return st;
+        done += chunk;
+    }
+    return CT2VK_OK;
+}
+
+ct2vk_status_t ct2vk_vk_download_slice(const ct2vk_vk_ctx_t* ctx,
+                                       VkCommandPool cmd_pool,
+                                       ct2vk_vk_buf_t* staging,
+                                       const ct2vk_vk_buf_t* src_buf,
+                                       VkDeviceSize src_offset,
+                                       void* dst_host,
+                                       VkDeviceSize bytes) {
+    if (!ctx || !src_buf || !dst_host || bytes == 0) return CT2VK_ERR_INVALID_ARG;
+    if (src_offset + bytes > src_buf->size) return CT2VK_ERR_INVALID_ARG;
+
+    if (src_buf->mapped) {
+        memcpy(dst_host, (const uint8_t*)src_buf->mapped + src_offset, (size_t)bytes);
+        return CT2VK_OK;
+    }
+
+    if (!staging || !staging->mapped || staging->size == 0) return CT2VK_ERR_VULKAN;
+    uint8_t* dp = (uint8_t*)dst_host;
+    VkDeviceSize done = 0;
+    while (done < bytes) {
+        VkDeviceSize chunk = bytes - done;
+        if (chunk > staging->size) chunk = staging->size;
+        ct2vk_status_t st = copy_buffer_sync(ctx, cmd_pool, src_buf->buffer, src_offset + done,
+                                             staging->buffer, 0, chunk);
+        if (st != CT2VK_OK) return st;
+        memcpy(dp + done, staging->mapped, (size_t)chunk);
+        done += chunk;
+    }
+    return CT2VK_OK;
+}
