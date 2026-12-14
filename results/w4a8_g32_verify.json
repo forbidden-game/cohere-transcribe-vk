@@ -1,0 +1,812 @@
+[
+  {
+    "name": "BF16_reference",
+    "est_gb": 4.295,
+    "zh_cer": 0.09615384615384616,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.04713804713804714,
+    "drift_vs_bf16": 0.0,
+    "drift_edits": 0,
+    "drift_total": 297
+  },
+  {
+    "name": "W4A16_G32_all_lmQ4",
+    "est_gb": 1.25,
+    "elapsed_s": 38.0,
+    "zh_cer": 0.09615384615384616,
+    "en_wer": 0.01282051282051282,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.050505050505050504,
+    "drift_vs_bf16": 0.0033222591362126247,
+    "drift_edits": 1,
+    "drift_total": 301,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "category": "en_clean",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_official_bcn",
+        "category": "en_clean",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today, uh, the temperature will go go down to minus, uh, 20 degrees.",
+        "bf16_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.047619047619047616,
+        "drift_vs_bf16": 0.047619047619047616,
+        "drift_edits": 1
+      },
+      {
+        "id": "zh_med_1",
+        "category": "zh_clean",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_1",
+        "category": "zh_clean",
+        "pred_text": "我想查询我目前的账户余额",
+        "bf16_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_2",
+        "category": "zh_clean",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_2",
+        "category": "zh_clean",
+        "pred_text": "想是我的账户友儿",
+        "bf16_text": "想是我的账户友儿。",
+        "err_rate": 0.375,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_short_1",
+        "category": "en_clean",
+        "pred_text": "How do I start a joint account?",
+        "bf16_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_long_concat",
+        "category": "zh_long",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+        "err_rate": 0.09615384615384616,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "mixed_zh_en",
+        "category": "code_switch",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_noisy_10db",
+        "category": "zh_noisy",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_noisy_10db",
+        "category": "en_noisy",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      }
+    ]
+  },
+  {
+    "name": "W4A8_G32_nosmooth_lmQ4",
+    "est_gb": 1.25,
+    "elapsed_s": 32.8,
+    "zh_cer": 0.09615384615384616,
+    "en_wer": 0.01282051282051282,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.050505050505050504,
+    "drift_vs_bf16": 0.0033222591362126247,
+    "drift_edits": 1,
+    "drift_total": 301,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "category": "en_clean",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_official_bcn",
+        "category": "en_clean",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today, uh, the temperature will go go down to minus, uh, 20 degrees.",
+        "bf16_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.047619047619047616,
+        "drift_vs_bf16": 0.047619047619047616,
+        "drift_edits": 1
+      },
+      {
+        "id": "zh_med_1",
+        "category": "zh_clean",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_1",
+        "category": "zh_clean",
+        "pred_text": "我想查询我目前的账户余额",
+        "bf16_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_2",
+        "category": "zh_clean",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_2",
+        "category": "zh_clean",
+        "pred_text": "想是我的账户友儿",
+        "bf16_text": "想是我的账户友儿。",
+        "err_rate": 0.375,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_short_1",
+        "category": "en_clean",
+        "pred_text": "How do I start a joint account?",
+        "bf16_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_long_concat",
+        "category": "zh_long",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+        "err_rate": 0.09615384615384616,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "mixed_zh_en",
+        "category": "code_switch",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_noisy_10db",
+        "category": "zh_noisy",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_noisy_10db",
+        "category": "en_noisy",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      }
+    ]
+  },
+  {
+    "name": "W4A8_G32_smooth075_lmQ4",
+    "est_gb": 1.25,
+    "elapsed_s": 40.7,
+    "zh_cer": 0.11538461538461539,
+    "en_wer": 0.01282051282051282,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.05723905723905724,
+    "drift_vs_bf16": 0.016611295681063124,
+    "drift_edits": 5,
+    "drift_total": 301,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "category": "en_clean",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_official_bcn",
+        "category": "en_clean",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today, uh, the temperature will go go down to minus, uh, 20 degrees.",
+        "bf16_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.047619047619047616,
+        "drift_vs_bf16": 0.047619047619047616,
+        "drift_edits": 1
+      },
+      {
+        "id": "zh_med_1",
+        "category": "zh_clean",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_1",
+        "category": "zh_clean",
+        "pred_text": "我想查询我目前的账户与额",
+        "bf16_text": "我想查询我目前的账户余额",
+        "err_rate": 0.08333333333333333,
+        "drift_vs_bf16": 0.08333333333333333,
+        "drift_edits": 1
+      },
+      {
+        "id": "zh_short_2",
+        "category": "zh_clean",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_2",
+        "category": "zh_clean",
+        "pred_text": "想是我的帐户有儿。",
+        "bf16_text": "想是我的账户友儿。",
+        "err_rate": 0.375,
+        "drift_vs_bf16": 0.25,
+        "drift_edits": 2
+      },
+      {
+        "id": "en_short_1",
+        "category": "en_clean",
+        "pred_text": "How do I start a joint account?",
+        "bf16_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_long_concat",
+        "category": "zh_long",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+        "err_rate": 0.11538461538461539,
+        "drift_vs_bf16": 0.018518518518518517,
+        "drift_edits": 1
+      },
+      {
+        "id": "mixed_zh_en",
+        "category": "code_switch",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_noisy_10db",
+        "category": "zh_noisy",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_noisy_10db",
+        "category": "en_noisy",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      }
+    ]
+  },
+  {
+    "name": "W4A8_G32_smooth050_lmQ4",
+    "est_gb": 1.25,
+    "elapsed_s": 33.9,
+    "zh_cer": 0.1346153846153846,
+    "en_wer": 0.01282051282051282,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.06397306397306397,
+    "drift_vs_bf16": 0.016611295681063124,
+    "drift_edits": 5,
+    "drift_total": 301,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "category": "en_clean",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_official_bcn",
+        "category": "en_clean",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today, uh, the temperature will go go down to minus, uh, 20 degrees.",
+        "bf16_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.047619047619047616,
+        "drift_vs_bf16": 0.047619047619047616,
+        "drift_edits": 1
+      },
+      {
+        "id": "zh_med_1",
+        "category": "zh_clean",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_1",
+        "category": "zh_clean",
+        "pred_text": "我想查询我目前的账户与儿",
+        "bf16_text": "我想查询我目前的账户余额",
+        "err_rate": 0.16666666666666666,
+        "drift_vs_bf16": 0.16666666666666666,
+        "drift_edits": 2
+      },
+      {
+        "id": "zh_short_2",
+        "category": "zh_clean",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_2",
+        "category": "zh_clean",
+        "pred_text": "想是我的帐户友儿。",
+        "bf16_text": "想是我的账户友儿。",
+        "err_rate": 0.5,
+        "drift_vs_bf16": 0.125,
+        "drift_edits": 1
+      },
+      {
+        "id": "en_short_1",
+        "category": "en_clean",
+        "pred_text": "How do I start a joint account?",
+        "bf16_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_long_concat",
+        "category": "zh_long",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+        "err_rate": 0.11538461538461539,
+        "drift_vs_bf16": 0.018518518518518517,
+        "drift_edits": 1
+      },
+      {
+        "id": "mixed_zh_en",
+        "category": "code_switch",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_noisy_10db",
+        "category": "zh_noisy",
+        "pred_text": "我的账户还有多少钱呢",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_noisy_10db",
+        "category": "en_noisy",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      }
+    ]
+  },
+  {
+    "name": "W4A8_G32_smooth050_lmF16",
+    "est_gb": 1.274,
+    "elapsed_s": 33.3,
+    "zh_cer": 0.125,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.05723905723905724,
+    "drift_vs_bf16": 0.009966777408637873,
+    "drift_edits": 3,
+    "drift_total": 301,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "category": "en_clean",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_official_bcn",
+        "category": "en_clean",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "bf16_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_1",
+        "category": "zh_clean",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_1",
+        "category": "zh_clean",
+        "pred_text": "我想查询我目前的账户与儿",
+        "bf16_text": "我想查询我目前的账户余额",
+        "err_rate": 0.16666666666666666,
+        "drift_vs_bf16": 0.16666666666666666,
+        "drift_edits": 2
+      },
+      {
+        "id": "zh_short_2",
+        "category": "zh_clean",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_2",
+        "category": "zh_clean",
+        "pred_text": "想是我的帐户友儿。",
+        "bf16_text": "想是我的账户友儿。",
+        "err_rate": 0.5,
+        "drift_vs_bf16": 0.125,
+        "drift_edits": 1
+      },
+      {
+        "id": "en_short_1",
+        "category": "en_clean",
+        "pred_text": "How do I start a joint account?",
+        "bf16_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_long_concat",
+        "category": "zh_long",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+        "err_rate": 0.09615384615384616,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "mixed_zh_en",
+        "category": "code_switch",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_noisy_10db",
+        "category": "zh_noisy",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_noisy_10db",
+        "category": "en_noisy",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      }
+    ]
+  },
+  {
+    "name": "W4A8_G32_nosmooth_lmW8",
+    "est_gb": 1.257,
+    "elapsed_s": 37.4,
+    "zh_cer": 0.09615384615384616,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.04713804713804714,
+    "drift_vs_bf16": 0.0,
+    "drift_edits": 0,
+    "drift_total": 301,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "category": "en_clean",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_official_bcn",
+        "category": "en_clean",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "bf16_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_1",
+        "category": "zh_clean",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_1",
+        "category": "zh_clean",
+        "pred_text": "我想查询我目前的账户余额。",
+        "bf16_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_2",
+        "category": "zh_clean",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_2",
+        "category": "zh_clean",
+        "pred_text": "想是我的账户友儿。",
+        "bf16_text": "想是我的账户友儿。",
+        "err_rate": 0.375,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_short_1",
+        "category": "en_clean",
+        "pred_text": "How do I start a joint account?",
+        "bf16_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_long_concat",
+        "category": "zh_long",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+        "err_rate": 0.09615384615384616,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "mixed_zh_en",
+        "category": "code_switch",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_noisy_10db",
+        "category": "zh_noisy",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_noisy_10db",
+        "category": "en_noisy",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      }
+    ]
+  },
+  {
+    "name": "W4A8_G32_nosmooth_lmF16",
+    "est_gb": 1.274,
+    "elapsed_s": 38.1,
+    "zh_cer": 0.09615384615384616,
+    "en_wer": 0.0,
+    "mixed_mer": 0.07272727272727272,
+    "noisy_er": 0.0,
+    "overall_er": 0.04713804713804714,
+    "drift_vs_bf16": 0.0,
+    "drift_edits": 0,
+    "drift_total": 301,
+    "per_clip": [
+      {
+        "id": "en_official_fleurs",
+        "category": "en_clean",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_official_bcn",
+        "category": "en_clean",
+        "pred_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "bf16_text": "Yesterday it was, uh, 35 degrees in Barcelona, but today the temperature will go go down to minus, uh, 20 degrees.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_1",
+        "category": "zh_clean",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。",
+        "err_rate": 0.09090909090909091,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_1",
+        "category": "zh_clean",
+        "pred_text": "我想查询我目前的账户余额",
+        "bf16_text": "我想查询我目前的账户余额",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_short_2",
+        "category": "zh_clean",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_med_2",
+        "category": "zh_clean",
+        "pred_text": "想是我的账户友儿。",
+        "bf16_text": "想是我的账户友儿。",
+        "err_rate": 0.375,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_short_1",
+        "category": "en_clean",
+        "pred_text": "How do I start a joint account?",
+        "bf16_text": "How do I start a joint account?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_long_concat",
+        "category": "zh_long",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少?呃,谢谢。我想查询我目前的账户余额。我的账户还有多少钱呢?想是我的账户有额?",
+        "err_rate": 0.09615384615384616,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "mixed_zh_en",
+        "category": "code_switch",
+        "pred_text": "你好,我想要了解一下我的银行账户的余额有多少。呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "bf16_text": "你好,我想要了解一下我的银行账户的余额有多少,呃,谢谢。Yesterday it was 35 degrees in Barcelona, but today the temperature will go go down to minus 20 degrees. 我想查询我目前的账户余额。",
+        "err_rate": 0.07272727272727272,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "zh_noisy_10db",
+        "category": "zh_noisy",
+        "pred_text": "我的账户还有多少钱呢?",
+        "bf16_text": "我的账户还有多少钱呢?",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      },
+      {
+        "id": "en_noisy_10db",
+        "category": "en_noisy",
+        "pred_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "bf16_text": "Their thermal behavior is not as steady as large caves on Earth that often maintain a fairly constant temperature, but is consistent with these being deep holes in the ground, said Glenn Cushing of the United States Geological Survey Astrogeology Team and of Northern Arizona University, located in Flagstaff, Arizona.",
+        "err_rate": 0.0,
+        "drift_vs_bf16": 0.0,
+        "drift_edits": 0
+      }
+    ]
+  }
+]
