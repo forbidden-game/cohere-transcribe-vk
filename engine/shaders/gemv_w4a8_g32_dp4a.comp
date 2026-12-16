@@ -3,16 +3,20 @@
 #extension GL_EXT_integer_dot_product : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 
-// Production Decoder M=1 W4A8 G32 SWAR DP4A Subgroup GEMV (0:0 spills, ~627 tok/s on Arc 140T).
-// Supports optional fused residual add (res_scale != 0.0).
-// Dispatch: gx = ceil(N / num_subgroups_per_wg), gy = 1, gz = 1.
+// Ultra-Fast Decoder M=1 W4A8_G32 DP4A Subgroup GEMV:
+//   - Zero SLM, zero barrier(): X_i8x16 (1-3 KiB) stays hot in L1 broadcast cache.
+//   - 2 output rows per subgroup -> 2x X reuse + 2x weight MLP, low GRF pressure (top-down scheduled).
+//   - Unsigned 4-bit nibble DP4A with shared bias8 = 8 * sum(a) cuts SWAR unpack ops by >2x
+//     while remaining bit-for-bit identical in int32 arithmetic.
+// Dispatch: gx = ceil(N / (2 * num_subgroups_per_wg)), gy = 1, gz = 1; local_size_x = 128.
 layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly buffer BufX  { uvec4     X_i8x16[]; }; // [K/16]
-layout(binding = 1, std430) readonly buffer BufSX { float     sX[]; };      // [1]
-layout(binding = 2, std430) readonly buffer BufW  { uvec4     W_g32[]; };   // [N, K/32] (16B = 32x int4)
-layout(binding = 3, std430) readonly buffer BufSW { float16_t sW[]; };      // [N, K/32]
-layout(binding = 4, std430) buffer          BufY  { float     Y[]; };       // [N]
+layout(binding = 0, std430) readonly buffer BufX     { uvec4     X_i8x16[]; }; // [K/16]
+layout(binding = 1, std430) readonly buffer BufSX    { float     sX[]; };      // [1]
+layout(binding = 2, std430) readonly buffer BufW     { uvec4     W_g32[]; };   // [N, K/32]
+layout(binding = 3, std430) readonly buffer BufSW    { float16_t sW[]; };      // [N, K/32]
+layout(binding = 4, std430) buffer          BufY     { float     Y[]; };       // [N]
+layout(binding = 5, std430) readonly buffer BufState { uint      State[]; };   // [1] = eos_flag
 
 layout(push_constant) uniform PC {
     uint  N;
@@ -20,46 +24,69 @@ layout(push_constant) uniform PC {
     float res_scale;
 };
 
-int swar_lo4(uint p) {
-    return int(((p & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u);
+int sum_a_x8(uvec4 a_lo, uvec4 a_hi) {
+    int s = dotPacked4x8EXT(int(a_lo.x), 0x01010101)
+          + dotPacked4x8EXT(int(a_lo.y), 0x01010101)
+          + dotPacked4x8EXT(int(a_lo.z), 0x01010101)
+          + dotPacked4x8EXT(int(a_lo.w), 0x01010101)
+          + dotPacked4x8EXT(int(a_hi.x), 0x01010101)
+          + dotPacked4x8EXT(int(a_hi.y), 0x01010101)
+          + dotPacked4x8EXT(int(a_hi.z), 0x01010101)
+          + dotPacked4x8EXT(int(a_hi.w), 0x01010101);
+    return s << 3;
 }
 
-int swar_hi4(uint p) {
-    return int((((p >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u);
+float eval_group_u4(uvec4 p4, uvec4 a_lo, uvec4 a_hi, int bias8, float sc) {
+    int d = dotPacked4x8EXT(int(a_lo.x), int(p4.x & 0x0F0F0F0Fu))
+          + dotPacked4x8EXT(int(a_lo.y), int((p4.x >> 4u) & 0x0F0F0F0Fu))
+          + dotPacked4x8EXT(int(a_lo.z), int(p4.y & 0x0F0F0F0Fu))
+          + dotPacked4x8EXT(int(a_lo.w), int((p4.y >> 4u) & 0x0F0F0F0Fu))
+          + dotPacked4x8EXT(int(a_hi.x), int(p4.z & 0x0F0F0F0Fu))
+          + dotPacked4x8EXT(int(a_hi.y), int((p4.z >> 4u) & 0x0F0F0F0Fu))
+          + dotPacked4x8EXT(int(a_hi.z), int(p4.w & 0x0F0F0F0Fu))
+          + dotPacked4x8EXT(int(a_hi.w), int((p4.w >> 4u) & 0x0F0F0F0Fu));
+    return float(d - bias8) * sc;
 }
 
 void main() {
-    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
-    if (row >= N) return;
+    if (State[1] != 0u) return;
 
-    uint K_grp = K >> 5u; // K / 32
-    uint w_base = row * K_grp;
+    uint row0 = (gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID) << 1u;
+    if (row0 >= N) return;
+    uint row1 = row0 + 1u;
+    bool has1 = (row1 < N);
 
-    float acc = 0.0;
-    for (uint g = gl_SubgroupInvocationID; g < K_grp; g += gl_SubgroupSize) {
-        uvec4 p4 = W_g32[w_base + g];
+    uint K_grp  = K >> 5u;
+    uint base0  = row0 * K_grp;
+    uint base1  = has1 ? (row1 * K_grp) : base0;
+    uint lane   = gl_SubgroupInvocationID;
+    uint sg_sz  = gl_SubgroupSize;
+
+    float acc0 = 0.0;
+    float acc1 = 0.0;
+    for (uint g = lane; g < K_grp; g += sg_sz) {
+        uvec4 p0   = W_g32[base0 + g];
+        uvec4 p1   = W_g32[base1 + g];
+        float sc0  = float(sW[base0 + g]);
+        float sc1  = float(sW[base1 + g]);
         uvec4 a_lo = X_i8x16[(g << 1u) + 0u];
         uvec4 a_hi = X_i8x16[(g << 1u) + 1u];
-        float sc = float(sW[w_base + g]);
-
-        int d = dotPacked4x8EXT(int(a_lo.x), swar_lo4(p4.x))
-              + dotPacked4x8EXT(int(a_lo.y), swar_hi4(p4.x))
-              + dotPacked4x8EXT(int(a_lo.z), swar_lo4(p4.y))
-              + dotPacked4x8EXT(int(a_lo.w), swar_hi4(p4.y))
-              + dotPacked4x8EXT(int(a_hi.x), swar_lo4(p4.z))
-              + dotPacked4x8EXT(int(a_hi.y), swar_hi4(p4.z))
-              + dotPacked4x8EXT(int(a_hi.z), swar_lo4(p4.w))
-              + dotPacked4x8EXT(int(a_hi.w), swar_hi4(p4.w));
-        acc += float(d) * sc;
+        int b0     = sum_a_x8(a_lo, a_hi);
+        acc0 += eval_group_u4(p0, a_lo, a_hi, b0, sc0);
+        acc1 += eval_group_u4(p1, a_lo, a_hi, b0, sc1);
     }
 
-    float sum = subgroupAdd(acc);
+    float sum0 = subgroupAdd(acc0);
+    float sum1 = subgroupAdd(acc1);
     if (subgroupElect()) {
-        float val = sum * sX[0];
-        if (res_scale != 0.0) {
-            Y[row] += res_scale * val;
-        } else {
-            Y[row] = val;
+        float sx = sX[0];
+        float v0 = sum0 * sx;
+        if (res_scale != 0.0) Y[row0] += res_scale * v0;
+        else                  Y[row0]  = v0;
+        if (has1) {
+            float v1 = sum1 * sx;
+            if (res_scale != 0.0) Y[row1] += res_scale * v1;
+            else                  Y[row1]  = v1;
         }
     }
 }

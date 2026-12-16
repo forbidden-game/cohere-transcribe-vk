@@ -6,10 +6,12 @@
 #include "spv_conv2d_s2.h"
 #include "spv_dw_conv1d_silu.h"
 #include "spv_enc_attn.h"
+#include "spv_enc_attn_coopmat.h"
 #include "spv_gemm_f16_f32.h"
 #include "spv_gemm_w4a8_g32_dp4a.h"
 #include "spv_glu.h"
 #include "spv_head_norm_rope.h"
+#include "spv_head_norm_rope_f16.h"
 #include "spv_quant_f32_i8.h"
 #include "spv_rmsnorm_f32.h"
 #include "spv_rmsnorm_quant_i8.h"
@@ -46,16 +48,158 @@ ct2vk_status_t ct2vk_upload_named_tensor(ct2vk_model_t* m,
     out_t->dtype = (ct2vk_dtype_t)v.entry->dtype;
     memcpy(out_t->shape, v.entry->shape, sizeof(out_t->shape));
 
-    ct2vk_status_t st = ct2vk_vk_weight_pool_upload(
+    ct2vk_status_t st = ct2vk_vk_weight_pool_upload_mmap(
         &m->vk, &m->wpool, cmd_pool, v.data, (VkDeviceSize)v.entry->data_bytes, &out_t->data);
     if (st != CT2VK_OK) return st;
 
     if (v.scales && v.entry->scale_bytes > 0u) {
-        st = ct2vk_vk_weight_pool_upload(
+        st = ct2vk_vk_weight_pool_upload_mmap(
             &m->vk, &m->wpool, cmd_pool, v.scales, (VkDeviceSize)v.entry->scale_bytes, &out_t->scales);
         if (st != CT2VK_OK) return st;
     }
     return CT2VK_OK;
+}
+
+/* Load-time column-concatenation of 2 or 3 Q4_G32_N8 tensors [N_i, K] into one [sum(N_i), K] tensor.
+ * Layout is W_packed[K, N_i/8] uint32 + sW[K/32, N_i] uint16. Optional 1D biases [N_i] F32 also fused.
+ * Zero .ct2vk format change, zero extra VRAM! */
+static ct2vk_status_t try_upload_fused_q4_n8(ct2vk_model_t* m,
+                                             VkCommandPool cmd_pool,
+                                             const char* const* w_names,
+                                             const char* const* b_names,
+                                             uint32_t count,
+                                             ct2vk_gpu_tensor_t* out_w,
+                                             ct2vk_gpu_tensor_t* out_b,
+                                             int* out_fused) {
+    *out_fused = 0;
+    ct2vk_tensor_view_t wv[3], bv[3];
+    uint32_t tot_n = 0u, k_dim = 0u;
+    uint64_t tot_b_bytes = 0u;
+
+    for (uint32_t i = 0u; i < count; ++i) {
+        if (!ct2vk_file_find_tensor(&m->file, w_names[i], &wv[i])) return CT2VK_ERR_BAD_FORMAT;
+        if (wv[i].entry->dtype != CT2VK_DTYPE_Q4_G32_N8) return CT2VK_OK;
+        uint32_t ni = wv[i].entry->shape[0];
+        uint32_t ki = wv[i].entry->shape[1];
+        if ((ni & 7u) != 0u || (ki & 31u) != 0u) return CT2VK_OK;
+        if (i == 0u) k_dim = ki;
+        else if (ki != k_dim) return CT2VK_OK;
+        if (!wv[i].data || !wv[i].scales) return CT2VK_ERR_BAD_FORMAT;
+        tot_n += ni;
+
+        if (b_names && out_b) {
+            if (!ct2vk_file_find_tensor(&m->file, b_names[i], &bv[i])) return CT2VK_ERR_BAD_FORMAT;
+            if (!bv[i].data || bv[i].entry->data_bytes != (uint64_t)ni * sizeof(float)) return CT2VK_ERR_BAD_FORMAT;
+            tot_b_bytes += bv[i].entry->data_bytes;
+        }
+    }
+
+    size_t row_w_bytes = (size_t)(tot_n >> 3u) * sizeof(uint32_t);
+    size_t row_s_bytes = (size_t)tot_n * sizeof(uint16_t);
+    size_t tot_w_bytes = (size_t)k_dim * row_w_bytes;
+    size_t tot_s_bytes = (size_t)(k_dim >> 5u) * row_s_bytes;
+    int has_bias = (b_names && out_b) ? 1 : 0;
+
+    memset(out_w, 0, sizeof(*out_w));
+    out_w->dtype    = CT2VK_DTYPE_Q4_G32_N8;
+    out_w->shape[0] = tot_n;
+    out_w->shape[1] = k_dim;
+    if (has_bias) {
+        memset(out_b, 0, sizeof(*out_b));
+        out_b->dtype    = CT2VK_DTYPE_F32;
+        out_b->shape[0] = tot_n;
+    }
+
+    /* Fast UMA path: reserve slabs directly and enqueue parallel zero-temp-buffer strided copies */
+    if (m->vk.info.is_uma) {
+        void* dst_w = NULL;
+        void* dst_s = NULL;
+        void* dst_b = NULL;
+        ct2vk_status_t st = ct2vk_vk_weight_pool_reserve(
+            &m->vk, &m->wpool, (VkDeviceSize)tot_w_bytes, &out_w->data, &dst_w);
+        if (st != CT2VK_OK) return st;
+        st = ct2vk_vk_weight_pool_reserve(
+            &m->vk, &m->wpool, (VkDeviceSize)tot_s_bytes, &out_w->scales, &dst_s);
+        if (st != CT2VK_OK) return st;
+        if (has_bias) {
+            st = ct2vk_vk_weight_pool_reserve(
+                &m->vk, &m->wpool, (VkDeviceSize)tot_b_bytes, &out_b->data, &dst_b);
+            if (st != CT2VK_OK) return st;
+        }
+        if (dst_w && dst_s && (!has_bias || dst_b)) {
+            const void* w_srcs[3];
+            const void* s_srcs[3];
+            const void* b_srcs[3];
+            size_t w_rb[3], s_rb[3], b_rb[3];
+            for (uint32_t i = 0u; i < count; ++i) {
+                uint32_t ni = wv[i].entry->shape[0];
+                w_srcs[i] = wv[i].data;
+                s_srcs[i] = wv[i].scales;
+                w_rb[i]   = (size_t)(ni >> 3u) * sizeof(uint32_t);
+                s_rb[i]   = (size_t)ni * sizeof(uint16_t);
+                if (has_bias) {
+                    b_srcs[i] = bv[i].data;
+                    b_rb[i]   = (size_t)bv[i].entry->data_bytes;
+                }
+            }
+            st = ct2vk_vk_weight_pool_enqueue_rows(&m->wpool, dst_w, w_srcs, w_rb, count, k_dim);
+            if (st != CT2VK_OK) return st;
+            st = ct2vk_vk_weight_pool_enqueue_rows(&m->wpool, dst_s, s_srcs, s_rb, count, k_dim >> 5u);
+            if (st != CT2VK_OK) return st;
+            if (has_bias) {
+                st = ct2vk_vk_weight_pool_enqueue_rows(&m->wpool, dst_b, b_srcs, b_rb, count, 1u);
+                if (st != CT2VK_OK) return st;
+            }
+            *out_fused = 1;
+            return CT2VK_OK;
+        }
+    }
+
+    /* Discrete GPU staging fallback: pack in host buffer and stage-upload */
+    uint8_t* tmp_w = (uint8_t*)malloc(tot_w_bytes);
+    uint8_t* tmp_s = (uint8_t*)malloc(tot_s_bytes);
+    uint8_t* tmp_b = has_bias ? (uint8_t*)malloc((size_t)tot_b_bytes) : NULL;
+    if (!tmp_w || !tmp_s || (has_bias && !tmp_b)) {
+        free(tmp_w); free(tmp_s); free(tmp_b);
+        return CT2VK_ERR_OOM;
+    }
+
+    size_t col_w_off = 0u, col_s_off = 0u, b_off = 0u;
+    for (uint32_t i = 0u; i < count; ++i) {
+        uint32_t ni = wv[i].entry->shape[0];
+        size_t ri_w = (size_t)(ni >> 3u) * sizeof(uint32_t);
+        size_t ri_s = (size_t)ni * sizeof(uint16_t);
+        const uint8_t* src_w = (const uint8_t*)wv[i].data;
+        const uint8_t* src_s = (const uint8_t*)wv[i].scales;
+
+        for (uint32_t k = 0u; k < k_dim; ++k) {
+            memcpy(tmp_w + (size_t)k * row_w_bytes + col_w_off, src_w + (size_t)k * ri_w, ri_w);
+        }
+        uint32_t n_grp = k_dim >> 5u;
+        for (uint32_t g = 0u; g < n_grp; ++g) {
+            memcpy(tmp_s + (size_t)g * row_s_bytes + col_s_off, src_s + (size_t)g * ri_s, ri_s);
+        }
+        col_w_off += ri_w;
+        col_s_off += ri_s;
+
+        if (tmp_b) {
+            memcpy(tmp_b + b_off, bv[i].data, (size_t)bv[i].entry->data_bytes);
+            b_off += (size_t)bv[i].entry->data_bytes;
+        }
+    }
+
+    ct2vk_status_t st = ct2vk_vk_weight_pool_upload(&m->vk, &m->wpool, cmd_pool, tmp_w, (VkDeviceSize)tot_w_bytes, &out_w->data);
+    if (st == CT2VK_OK) {
+        st = ct2vk_vk_weight_pool_upload(&m->vk, &m->wpool, cmd_pool, tmp_s, (VkDeviceSize)tot_s_bytes, &out_w->scales);
+    }
+    if (st == CT2VK_OK && tmp_b) {
+        st = ct2vk_vk_weight_pool_upload(&m->vk, &m->wpool, cmd_pool, tmp_b, (VkDeviceSize)tot_b_bytes, &out_b->data);
+    }
+    free(tmp_w);
+    free(tmp_s);
+    free(tmp_b);
+    if (st == CT2VK_OK) *out_fused = 1;
+    return st;
 }
 
 ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool) {
@@ -72,9 +216,14 @@ ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool
     if ((st = ct2vk_vk_create_pipeline(vk, spv_rmsnorm_quant_i8_words, spv_rmsnorm_quant_i8_bytes, 4, 12, 0, &p->rmsnorm_quant_i8)) != CT2VK_OK) return st;
     if ((st = ct2vk_vk_create_pipeline(vk, spv_quant_f32_i8_words, spv_quant_f32_i8_bytes, 3, 8, 0, &p->quant_f32_i8)) != CT2VK_OK) return st;
     if ((st = ct2vk_vk_create_pipeline(vk, spv_swiglu_f32_words, spv_swiglu_f32_bytes, 2, 4, 0, &p->swiglu_f32)) != CT2VK_OK) return st;
-    if ((st = ct2vk_vk_create_pipeline(vk, spv_swiglu_quant_i8_words, spv_swiglu_quant_i8_bytes, 4, 8, 0, &p->swiglu_quant_i8)) != CT2VK_OK) return st;
+    if ((st = ct2vk_vk_create_pipeline(vk, spv_swiglu_quant_i8_words, spv_swiglu_quant_i8_bytes, 4, 12, 0, &p->swiglu_quant_i8)) != CT2VK_OK) return st;
     if ((st = ct2vk_vk_create_pipeline(vk, spv_head_norm_rope_words, spv_head_norm_rope_bytes, 3, 32, 0, &p->head_norm_rope)) != CT2VK_OK) return st;
+    if ((st = ct2vk_vk_create_pipeline(vk, spv_head_norm_rope_f16_words, spv_head_norm_rope_f16_bytes, 3, 40, 0, &p->head_norm_rope_f16)) != CT2VK_OK) return st;
     if ((st = ct2vk_vk_create_pipeline(vk, spv_enc_attn_words, spv_enc_attn_bytes, 4, 16, 0, &p->enc_attn)) != CT2VK_OK) return st;
+    if (vk->has_coopmat_f16_8x8x16 && vk->has_subgroup_size_control &&
+        vk->min_subgroup_size <= 16u && vk->max_subgroup_size >= 16u) {
+        if ((st = ct2vk_vk_create_pipeline(vk, spv_enc_attn_coopmat_words, spv_enc_attn_coopmat_bytes, 4, 16, 16u, &p->enc_attn_coopmat)) != CT2VK_OK) return st;
+    }
     if ((st = ct2vk_vk_create_pipeline(vk, spv_glu_words, spv_glu_bytes, 2, 8, 0, &p->glu)) != CT2VK_OK) return st;
     if ((st = ct2vk_vk_create_pipeline(vk, spv_dw_conv1d_silu_words, spv_dw_conv1d_silu_bytes, 4, 12, 0, &p->dw_conv1d_silu)) != CT2VK_OK) return st;
 
@@ -113,19 +262,43 @@ ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool
     if ((st = ct2vk_upload_named_tensor(m, cmd_pool, key, &l->field)) != CT2VK_OK) return st; \
 } while (0)
         LOAD_L(norm_ff1,    "norm_ff1.w");
-        LOAD_L(ff1_gate_w,  "ff1.gate.w");
-        LOAD_L(ff1_gate_b,  "ff1.gate.b");
-        LOAD_L(ff1_up_w,    "ff1.up.w");
-        LOAD_L(ff1_up_b,    "ff1.up.b");
+        {
+            char kw0[64], kw1[64], kb0[64], kb1[64];
+            snprintf(kw0, sizeof(kw0), "enc.%u.ff1.gate.w", i);
+            snprintf(kw1, sizeof(kw1), "enc.%u.ff1.up.w",   i);
+            snprintf(kb0, sizeof(kb0), "enc.%u.ff1.gate.b", i);
+            snprintf(kb1, sizeof(kb1), "enc.%u.ff1.up.b",   i);
+            const char* wn[2] = {kw0, kw1};
+            const char* bn[2] = {kb0, kb1};
+            int fused = 0;
+            if ((st = try_upload_fused_q4_n8(m, cmd_pool, wn, bn, 2u, &l->ff1_gu_w, &l->ff1_gu_b, &fused)) != CT2VK_OK) return st;
+            if (!fused) {
+                LOAD_L(ff1_gate_w, "ff1.gate.w");
+                LOAD_L(ff1_gate_b, "ff1.gate.b");
+                LOAD_L(ff1_up_w,   "ff1.up.w");
+                LOAD_L(ff1_up_b,   "ff1.up.b");
+            }
+        }
         LOAD_L(ff1_down_w,  "ff1.down.w");
         LOAD_L(ff1_down_b,  "ff1.down.b");
 
         LOAD_L(norm_attn,   "norm_attn.w");
         LOAD_L(attn_q_norm, "attn.q_norm.w");
         LOAD_L(attn_k_norm, "attn.k_norm.w");
-        LOAD_L(attn_q_w,    "attn.q.w");
-        LOAD_L(attn_k_w,    "attn.k.w");
-        LOAD_L(attn_v_w,    "attn.v.w");
+        {
+            char kq[64], kk[64], kv[64];
+            snprintf(kq, sizeof(kq), "enc.%u.attn.q.w", i);
+            snprintf(kk, sizeof(kk), "enc.%u.attn.k.w", i);
+            snprintf(kv, sizeof(kv), "enc.%u.attn.v.w", i);
+            const char* wn[3] = {kq, kk, kv};
+            int fused = 0;
+            if ((st = try_upload_fused_q4_n8(m, cmd_pool, wn, NULL, 3u, &l->attn_qkv_w, NULL, &fused)) != CT2VK_OK) return st;
+            if (!fused) {
+                LOAD_L(attn_q_w, "attn.q.w");
+                LOAD_L(attn_k_w, "attn.k.w");
+                LOAD_L(attn_v_w, "attn.v.w");
+            }
+        }
         LOAD_L(attn_o_w,    "attn.o.w");
         LOAD_L(attn_o_b,    "attn.o.b");
 
@@ -138,10 +311,23 @@ ct2vk_status_t ct2vk_encoder_init_model(ct2vk_model_t* m, VkCommandPool cmd_pool
         LOAD_L(conv_pw2_b,  "conv.pw2.b");
 
         LOAD_L(norm_ff2,    "norm_ff2.w");
-        LOAD_L(ff2_gate_w,  "ff2.gate.w");
-        LOAD_L(ff2_gate_b,  "ff2.gate.b");
-        LOAD_L(ff2_up_w,    "ff2.up.w");
-        LOAD_L(ff2_up_b,    "ff2.up.b");
+        {
+            char kw0[64], kw1[64], kb0[64], kb1[64];
+            snprintf(kw0, sizeof(kw0), "enc.%u.ff2.gate.w", i);
+            snprintf(kw1, sizeof(kw1), "enc.%u.ff2.up.w",   i);
+            snprintf(kb0, sizeof(kb0), "enc.%u.ff2.gate.b", i);
+            snprintf(kb1, sizeof(kb1), "enc.%u.ff2.up.b",   i);
+            const char* wn[2] = {kw0, kw1};
+            const char* bn[2] = {kb0, kb1};
+            int fused = 0;
+            if ((st = try_upload_fused_q4_n8(m, cmd_pool, wn, bn, 2u, &l->ff2_gu_w, &l->ff2_gu_b, &fused)) != CT2VK_OK) return st;
+            if (!fused) {
+                LOAD_L(ff2_gate_w, "ff2.gate.w");
+                LOAD_L(ff2_gate_b, "ff2.gate.b");
+                LOAD_L(ff2_up_w,   "ff2.up.w");
+                LOAD_L(ff2_up_b,   "ff2.up.b");
+            }
+        }
         LOAD_L(ff2_down_w,  "ff2.down.w");
         LOAD_L(ff2_down_b,  "ff2.down.b");
 #undef LOAD_L
@@ -169,7 +355,9 @@ void ct2vk_encoder_destroy_model(ct2vk_model_t* m) {
     ct2vk_vk_destroy_pipeline(vk, &p->swiglu_f32);
     ct2vk_vk_destroy_pipeline(vk, &p->swiglu_quant_i8);
     ct2vk_vk_destroy_pipeline(vk, &p->head_norm_rope);
+    ct2vk_vk_destroy_pipeline(vk, &p->head_norm_rope_f16);
     ct2vk_vk_destroy_pipeline(vk, &p->enc_attn);
+    ct2vk_vk_destroy_pipeline(vk, &p->enc_attn_coopmat);
     ct2vk_vk_destroy_pipeline(vk, &p->glu);
     ct2vk_vk_destroy_pipeline(vk, &p->dw_conv1d_silu);
 }
@@ -231,10 +419,10 @@ ct2vk_status_t ct2vk_session_init_arenas(ct2vk_session_t* s) {
     VkDeviceSize off_tmpe = off_b; off_b += sz_tmpd;
     VkDeviceSize union_b_end = off_b;
 
-    /* Union C: Decoder KV caches + single-token scratch (overlaps Union A & B, never overlaps enc_out!) */
+    /* Union C: Decoder KV caches (FP16) + single-token scratch (overlaps Union A & B, never overlaps enc_out!) */
     VkDeviceSize off_c = union_base;
-    VkDeviceSize cross_layer_sz = align_up256((VkDeviceSize)h->dec_n_heads * max_T * h->dec_head_dim * sizeof(float));
-    VkDeviceSize self_layer_sz  = align_up256((VkDeviceSize)h->dec_n_kv_heads * max_dec_pos * h->dec_head_dim * sizeof(float));
+    VkDeviceSize cross_layer_sz = align_up256((VkDeviceSize)h->dec_n_heads * max_T * h->dec_head_dim * sizeof(uint16_t));
+    VkDeviceSize self_layer_sz  = align_up256((VkDeviceSize)h->dec_n_kv_heads * max_dec_pos * h->dec_head_dim * sizeof(uint16_t));
     VkDeviceSize sz_ck  = cross_layer_sz * h->dec_n_layers;
     VkDeviceSize sz_sk  = self_layer_sz  * h->dec_n_layers;
     VkDeviceSize sz_ei8 = align_up256((VkDeviceSize)max_T * h->dec_d_model * sizeof(int8_t));
@@ -244,8 +432,11 @@ ct2vk_status_t ct2vk_session_init_arenas(ct2vk_session_t* s) {
     VkDeviceSize sz_di8 = align_up256((VkDeviceSize)h->dec_d_ff * sizeof(int8_t));
     VkDeviceSize sz_dsa = align_up256(sizeof(float));
     VkDeviceSize sz_dff = align_up256((VkDeviceSize)h->dec_d_ff * sizeof(float));
+    VkDeviceSize sz_dgu = align_up256((VkDeviceSize)h->dec_d_ff * 2u * sizeof(float));
     VkDeviceSize sz_log = align_up256((VkDeviceSize)h->vocab_size * sizeof(float));
-    VkDeviceSize sz_arg = align_up256(sizeof(uint32_t));
+    VkDeviceSize sz_arg = align_up256(32u * sizeof(uint32_t));
+    VkDeviceSize sz_po  = align_up256((VkDeviceSize)h->dec_n_heads * 8u * h->dec_head_dim * sizeof(float));
+    VkDeviceSize sz_pml = align_up256((VkDeviceSize)h->dec_n_heads * 8u * 2u * sizeof(float));
 
     VkDeviceSize off_ck   = off_c; off_c += sz_ck;
     VkDeviceSize off_cv   = off_c; off_c += sz_ck;
@@ -259,10 +450,13 @@ ct2vk_status_t ct2vk_session_init_arenas(ct2vk_session_t* s) {
     VkDeviceSize off_dsa  = off_c; off_c += sz_dsa;
     VkDeviceSize off_dta  = off_c; off_c += sz_dff;
     VkDeviceSize off_dtb  = off_c; off_c += sz_dff;
+    VkDeviceSize off_dgu  = off_c; off_c += sz_dgu;
     VkDeviceSize off_dtc  = off_c; off_c += sz_dx;
     VkDeviceSize off_dtd  = off_c; off_c += sz_dx;
     VkDeviceSize off_log  = off_c; off_c += sz_log;
     VkDeviceSize off_arg  = off_c; off_c += sz_arg;
+    VkDeviceSize off_po   = off_c; off_c += sz_po;
+    VkDeviceSize off_pml  = off_c; off_c += sz_pml;
     VkDeviceSize union_c_end = off_c;
 
     VkDeviceSize total_arena = union_a_end;
@@ -297,6 +491,7 @@ ct2vk_status_t ct2vk_session_init_arenas(ct2vk_session_t* s) {
     a->s_a     = (ct2vk_vk_slice_t){b, off_sa,      sz_sa};
     a->tmp_a   = (ct2vk_vk_slice_t){b, off_tmpa,    sz_tmpf};
     a->tmp_b   = (ct2vk_vk_slice_t){b, off_tmpb,    sz_tmpf};
+    a->tmp_ab  = (ct2vk_vk_slice_t){b, off_tmpa,    sz_tmpf * 2u};
     a->tmp_c   = (ct2vk_vk_slice_t){b, off_tmpc,    sz_tmpd};
     a->tmp_d   = (ct2vk_vk_slice_t){b, off_tmpd,    sz_tmpd};
     a->tmp_e   = (ct2vk_vk_slice_t){b, off_tmpe,    sz_tmpd};
@@ -315,10 +510,13 @@ ct2vk_status_t ct2vk_session_init_arenas(ct2vk_session_t* s) {
     d->s_a       = (ct2vk_vk_slice_t){b, off_dsa, sz_dsa};
     d->tmp_a     = (ct2vk_vk_slice_t){b, off_dta, sz_dff};
     d->tmp_b     = (ct2vk_vk_slice_t){b, off_dtb, sz_dff};
+    d->tmp_gu    = (ct2vk_vk_slice_t){b, off_dgu, sz_dgu};
     d->tmp_c     = (ct2vk_vk_slice_t){b, off_dtc, sz_dx};
     d->tmp_d     = (ct2vk_vk_slice_t){b, off_dtd, sz_dx};
     d->logits    = (ct2vk_vk_slice_t){b, off_log, sz_log};
     d->argmax_id = (ct2vk_vk_slice_t){b, off_arg, sz_arg};
+    d->attn_part_o  = (ct2vk_vk_slice_t){b, off_po,  sz_po};
+    d->attn_part_ml = (ct2vk_vk_slice_t){b, off_pml, sz_pml};
 
     /* 1280 descriptor sets fits 6-token Decoder prompt prefill in a single command buffer */
     st = ct2vk_vk_dispatcher_init(&m->vk, 1280u, &s->disp);
@@ -368,14 +566,14 @@ static ct2vk_status_t dispatch_linear(ct2vk_session_t* s,
         ct2vk_vk_slice_t slices[6] = {a->a_i8, a->s_a, w->data, w->scales, b_slice, *out};
         return ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.gemm_w4a8_g32,
                                  slices, 6, &pc, sizeof(pc),
-                                 div_up(N, 64u), div_up(M, 32u), 1u);
+                                 div_up(N, 64u), div_up(M, 64u), 1u);
     }
 
     if (w->dtype == CT2VK_DTYPE_F16) {
         ct2vk_vk_slice_t slices[4] = {*f32_in, w->data, b_slice, *out};
         return ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.gemm_f16_f32,
                                  slices, 4, &pc, sizeof(pc),
-                                 div_up(N, 32u), div_up(M, 32u), 1u);
+                                 div_up(N, 64u), div_up(M, 64u), 1u);
     }
 
     return CT2VK_ERR_BAD_FORMAT;
@@ -424,6 +622,7 @@ static ct2vk_status_t run_ffn_block(ct2vk_session_t* s,
                                     const ct2vk_gpu_tensor_t* norm_w,
                                     const ct2vk_gpu_tensor_t* gate_w, const ct2vk_gpu_tensor_t* gate_b,
                                     const ct2vk_gpu_tensor_t* up_w,   const ct2vk_gpu_tensor_t* up_b,
+                                    const ct2vk_gpu_tensor_t* gu_w,   const ct2vk_gpu_tensor_t* gu_b,
                                     const ct2vk_gpu_tensor_t* down_w, const ct2vk_gpu_tensor_t* down_b,
                                     uint32_t T) {
     const ct2vk_model_t* m = s->model;
@@ -431,19 +630,29 @@ static ct2vk_status_t run_ffn_block(ct2vk_session_t* s,
     const ct2vk_enc_arena_t* a = &s->enc_arena;
     ct2vk_status_t st;
 
+    int fused_gu = (gu_w && gu_w->dtype == CT2VK_DTYPE_Q4_G32_N8 && gu_w->data.size > 0u);
+
     /* 1. RMSNorm (+ fused quant_i8 for Q4) */
-    if ((st = dispatch_norm_for_linear(s, &a->x, norm_w, gate_w, &a->tmp_c, T, h->enc_d_model)) != CT2VK_OK) return st;
+    if ((st = dispatch_norm_for_linear(s, &a->x, norm_w, fused_gu ? gu_w : gate_w, &a->tmp_c, T, h->enc_d_model)) != CT2VK_OK) return st;
     ct2vk_vk_barrier(&s->disp);
 
-    /* 2. gate_proj -> tmp_a, up_proj -> tmp_b (independent dispatches, single barrier after both!) */
-    if ((st = dispatch_linear(s, &a->tmp_c, gate_w, gate_b, &a->tmp_a, T, 0.0f)) != CT2VK_OK) return st;
-    if ((st = dispatch_linear(s, &a->tmp_c, up_w,   up_b,   &a->tmp_b, T, 0.0f)) != CT2VK_OK) return st;
+    /* 2. Fused [Gate;Up] GEMM -> tmp_ab [T, 2*d_ff] (or separate gate/up in F16_REF mode) */
+    if (fused_gu) {
+        if ((st = dispatch_linear(s, &a->tmp_c, gu_w, gu_b, &a->tmp_ab, T, 0.0f)) != CT2VK_OK) return st;
+    } else {
+        if ((st = dispatch_linear(s, &a->tmp_c, gate_w, gate_b, &a->tmp_a, T, 0.0f)) != CT2VK_OK) return st;
+        if ((st = dispatch_linear(s, &a->tmp_c, up_w,   up_b,   &a->tmp_b, T, 0.0f)) != CT2VK_OK) return st;
+    }
     ct2vk_vk_barrier(&s->disp);
 
     /* 3. SwiGLU (+ fused quant_i8 for Q4, or F32 into tmp_a for F16_REF) */
     if (down_w->dtype == CT2VK_DTYPE_Q4_G32_N8) {
-        struct { uint32_t M, D; } pc = {T, h->enc_d_ff};
-        ct2vk_vk_slice_t slices[4] = {a->tmp_a, a->tmp_b, a->a_i8, a->s_a};
+        struct { uint32_t M, D, interleaved; } pc = {T, h->enc_d_ff, fused_gu ? 1u : 0u};
+        ct2vk_vk_slice_t slices[4] = {
+            fused_gu ? a->tmp_ab : a->tmp_a,
+            fused_gu ? m->dummy_slice : a->tmp_b,
+            a->a_i8, a->s_a
+        };
         if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.swiglu_quant_i8,
                                     slices, 4, &pc, sizeof(pc), T, 1u, 1u)) != CT2VK_OK) return st;
     } else {
@@ -522,7 +731,7 @@ ct2vk_status_t ct2vk_encoder_run(ct2vk_session_t* s,
         struct { uint32_t T, F, Ci, Co, vT; } pc = {T1, F1, C, C, V1};
         ct2vk_vk_slice_t sl[4] = {a->pre_b, pre->conv3_w.data, pre->conv3_b.data, a->pre_a};
         if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.conv2d_pw_silu, sl, 4,
-                                    &pc, sizeof(pc), div_up(T1 * F1, 16u), div_up(C, 16u), 1u)) != CT2VK_OK) return st;
+                                    &pc, sizeof(pc), div_up(T1 * F1, 32u), div_up(C, 32u), 1u)) != CT2VK_OK) return st;
         ct2vk_vk_barrier(&s->disp);
     }
     /* conv5 (DW): pre_a [T1, 256, 32] -> pre_b [V2, 256, 16] + mask(V2), no SiLU */
@@ -540,7 +749,7 @@ ct2vk_status_t ct2vk_encoder_run(ct2vk_session_t* s,
         struct { uint32_t T, F, Ci, Co, vT; } pc = {V2, F2, C, C, V2};
         ct2vk_vk_slice_t sl[4] = {a->pre_b, pre->conv6_w.data, pre->conv6_b.data, a->pre_a};
         if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.conv2d_pw_silu, sl, 4,
-                                    &pc, sizeof(pc), div_up(V2 * F2, 16u), div_up(C, 16u), 1u)) != CT2VK_OK) return st;
+                                    &pc, sizeof(pc), div_up(V2 * F2, 32u), div_up(C, 32u), 1u)) != CT2VK_OK) return st;
         ct2vk_vk_barrier(&s->disp);
     }
     /* pre_encode.out: pre_a [V2, 4096] -> x [V2, 1280] */
@@ -569,43 +778,80 @@ ct2vk_status_t ct2vk_encoder_run(ct2vk_session_t* s,
         if ((st = run_ffn_block(s, &l->norm_ff1,
                                 &l->ff1_gate_w, &l->ff1_gate_b,
                                 &l->ff1_up_w,   &l->ff1_up_b,
+                                &l->ff1_gu_w,   &l->ff1_gu_b,
                                 &l->ff1_down_w, &l->ff1_down_b, T)) != CT2VK_OK) return st;
 
         /* 3b. Bidirectional Self-Attention with per-head QK-Norm + NeoX RoPE */
-        if ((st = dispatch_norm_for_linear(s, &a->x, &l->norm_attn, &l->attn_q_w, &a->tmp_c, T, h->enc_d_model)) != CT2VK_OK) return st;
+        int fused_qkv = (l->attn_qkv_w.dtype == CT2VK_DTYPE_Q4_G32_N8 &&
+                         l->attn_qkv_w.data.size > 0u &&
+                         h->enc_d_ff >= h->enc_d_model * 3u);
+        if ((st = dispatch_norm_for_linear(s, &a->x, &l->norm_attn,
+                                           fused_qkv ? &l->attn_qkv_w : &l->attn_q_w,
+                                           &a->tmp_c, T, h->enc_d_model)) != CT2VK_OK) return st;
         ct2vk_vk_barrier(&s->disp);
 
-        /* Q -> tmp_a, K -> tmp_b, V -> tmp_e (Wait: if F16_REF, tmp_c holds normed x so tmp_a/b/e don't alias!) */
-        if ((st = dispatch_linear(s, &a->tmp_c, &l->attn_q_w, NULL, &a->tmp_a, T, 0.0f)) != CT2VK_OK) return st;
-        if ((st = dispatch_linear(s, &a->tmp_c, &l->attn_k_w, NULL, &a->tmp_b, T, 0.0f)) != CT2VK_OK) return st;
-        if ((st = dispatch_linear(s, &a->tmp_c, &l->attn_v_w, NULL, &a->tmp_e, T, 0.0f)) != CT2VK_OK) return st;
-        ct2vk_vk_barrier(&s->disp);
+        ct2vk_vk_slice_t v_head = a->tmp_e;
+        if (fused_qkv) {
+            /* Single fused [3840, 1280] QKV GEMM into tmp_a [T, 3*d_model] (triples short-audio WG grid!) */
+            if ((st = dispatch_linear(s, &a->tmp_c, &l->attn_qkv_w, NULL, &a->tmp_a, T, 0.0f)) != CT2VK_OK) return st;
+            ct2vk_vk_barrier(&s->disp);
 
-        /* QK-Norm + RoPE + transpose [T, H*D] -> [H, T, D]:
-         *   Q_head -> tmp_d, K_head -> tmp_c, V_head -> tmp_a (safe: tmp_a Q read finishes only if separate!)
-         * Wait: keep Q_head -> tmp_d, K_head -> tmp_c (read tmp_a & tmp_b), then barrier, then V_head -> tmp_a! */
-        {
-            struct { uint32_t T, H, D, pos_off, norm, rope; float eps, theta; } pc = {
-                T, H, HD, 0u, 1u, 1u, h->enc_rms_eps, h->enc_rope_theta
+            /* All 3 Q/K/V head_norm_rope_f16 read tmp_a -> write disjoint tmp_d, tmp_c, tmp_e (1 barrier!) */
+            uint32_t d_mod = h->enc_d_model;
+            struct { uint32_t T, H, D, pos_off, norm, rope; float eps, theta; uint32_t in_stride, in_col_off; } pc = {
+                T, H, HD, 0u, 1u, 1u, h->enc_rms_eps, h->enc_rope_theta, d_mod * 3u, 0u
+            };
+            ct2vk_vk_slice_t sq[3] = {a->tmp_a, l->attn_q_norm.data, a->tmp_d};
+            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope_f16, sq, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
+            pc.in_col_off = d_mod;
+            ct2vk_vk_slice_t sk[3] = {a->tmp_a, l->attn_k_norm.data, a->tmp_c};
+            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope_f16, sk, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
+            pc.norm = 0u;
+            pc.rope = 0u;
+            pc.in_col_off = d_mod * 2u;
+            ct2vk_vk_slice_t sv[3] = {a->tmp_a, m->dummy_slice, a->tmp_e};
+            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope_f16, sv, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
+            ct2vk_vk_barrier(&s->disp);
+        } else {
+            if ((st = dispatch_linear(s, &a->tmp_c, &l->attn_q_w, NULL, &a->tmp_a, T, 0.0f)) != CT2VK_OK) return st;
+            if ((st = dispatch_linear(s, &a->tmp_c, &l->attn_k_w, NULL, &a->tmp_b, T, 0.0f)) != CT2VK_OK) return st;
+            if ((st = dispatch_linear(s, &a->tmp_c, &l->attn_v_w, NULL, &a->tmp_e, T, 0.0f)) != CT2VK_OK) return st;
+            ct2vk_vk_barrier(&s->disp);
+
+            v_head = a->tmp_a;
+            VkDeviceSize q_bytes = align_up256((VkDeviceSize)a->max_enc_frames * h->enc_d_model * sizeof(float));
+            int can_parallel_v = (a->tmp_a.size >= q_bytes * 2u) ? 1 : 0;
+            if (can_parallel_v) {
+                v_head.offset = a->tmp_a.offset + q_bytes;
+                v_head.size   = q_bytes;
+            }
+            struct { uint32_t T, H, D, pos_off, norm, rope; float eps, theta; uint32_t in_stride, in_col_off; } pc = {
+                T, H, HD, 0u, 1u, 1u, h->enc_rms_eps, h->enc_rope_theta, H * HD, 0u
             };
             ct2vk_vk_slice_t sq[3] = {a->tmp_a, l->attn_q_norm.data, a->tmp_d};
             ct2vk_vk_slice_t sk[3] = {a->tmp_b, l->attn_k_norm.data, a->tmp_c};
-            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope, sq, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
-            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope, sk, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
-            ct2vk_vk_barrier(&s->disp);
+            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope_f16, sq, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
+            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope_f16, sk, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
+            if (!can_parallel_v) ct2vk_vk_barrier(&s->disp);
 
             pc.norm = 0u;
             pc.rope = 0u;
-            ct2vk_vk_slice_t sv[3] = {a->tmp_e, m->dummy_slice, a->tmp_a};
-            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope, sv, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
+            ct2vk_vk_slice_t sv[3] = {a->tmp_e, m->dummy_slice, v_head};
+            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.head_norm_rope_f16, sv, 3, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
             ct2vk_vk_barrier(&s->disp);
         }
 
-        /* Attention: Q(tmp_d), K(tmp_c), V(tmp_a) -> Out(tmp_b) [T, 1280] */
+        /* FlashAttention-2: FP16 Q(tmp_d), K(tmp_c), V(v_head) -> FP32 Out(tmp_b) [T, 1280] */
         {
             struct { uint32_t T, H, D; float scale; } pc = {T, H, HD, attn_scale};
-            ct2vk_vk_slice_t sa_sl[4] = {a->tmp_d, a->tmp_c, a->tmp_a, a->tmp_b};
-            if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.enc_attn, sa_sl, 4, &pc, sizeof(pc), T, H, 1u)) != CT2VK_OK) return st;
+            ct2vk_vk_slice_t sa_sl[4] = {a->tmp_d, a->tmp_c, v_head, a->tmp_b};
+            if (m->enc_pipes.enc_attn_coopmat.pipeline != VK_NULL_HANDLE && HD == 160u) {
+                if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.enc_attn_coopmat, sa_sl, 4,
+                                            &pc, sizeof(pc), div_up(T, 16u), H, 1u)) != CT2VK_OK) return st;
+            } else {
+                if ((st = ct2vk_vk_dispatch(&m->vk, &s->disp, &m->enc_pipes.enc_attn, sa_sl, 4,
+                                            &pc, sizeof(pc), div_up(T, 8u), H, 1u)) != CT2VK_OK) return st;
+            }
             ct2vk_vk_barrier(&s->disp);
         }
 
@@ -644,11 +890,12 @@ ct2vk_status_t ct2vk_encoder_run(ct2vk_session_t* s,
         if ((st = run_ffn_block(s, &l->norm_ff2,
                                 &l->ff2_gate_w, &l->ff2_gate_b,
                                 &l->ff2_up_w,   &l->ff2_up_b,
+                                &l->ff2_gu_w,   &l->ff2_gu_b,
                                 &l->ff2_down_w, &l->ff2_down_b, T)) != CT2VK_OK) return st;
 
-        /* Flush every 4 layers (<50 ms/submit) for WDDM TDR safety & desktop UI smoothness */
+        /* Submit every 4 layers asynchronously (<50 ms/submit for TDR safety, zero GPU drain bubble!) */
         if (((li + 1u) % 4u) == 0u && (li + 1u) < run_layers) {
-            if ((st = ct2vk_vk_flush(&m->vk, &s->disp)) != CT2VK_OK) return st;
+            if ((st = ct2vk_vk_submit_async(&m->vk, &s->disp)) != CT2VK_OK) return st;
             if ((st = ct2vk_vk_begin(&m->vk, &s->disp)) != CT2VK_OK) return st;
         }
     }

@@ -46,7 +46,49 @@ static int find_compute_queue_family(VkPhysicalDevice phys, uint32_t* out_family
     return found;
 }
 
-static void probe_physical_device(VkPhysicalDevice phys,
+static void probe_coopmat_shapes(VkInstance inst,
+                                 VkPhysicalDevice phys,
+                                 int* out_f16_8x8x16,
+                                 int* out_i8_8x8x32) {
+    *out_f16_8x8x16 = 0;
+    *out_i8_8x8x32  = 0;
+    if (!inst) return;
+    PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR fn =
+        (PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR)
+            vkGetInstanceProcAddr(inst, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR");
+    if (!fn) return;
+    uint32_t cnt = 0;
+    if (fn(phys, &cnt, NULL) != VK_SUCCESS || cnt == 0) return;
+    VkCooperativeMatrixPropertiesKHR* props =
+        (VkCooperativeMatrixPropertiesKHR*)calloc(cnt, sizeof(*props));
+    if (!props) return;
+    for (uint32_t i = 0; i < cnt; ++i) {
+        props[i].sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR;
+    }
+    if (fn(phys, &cnt, props) == VK_SUCCESS) {
+        for (uint32_t i = 0; i < cnt; ++i) {
+            if (props[i].scope != VK_SCOPE_SUBGROUP_KHR) continue;
+            if (props[i].MSize == 8u && props[i].NSize == 8u && props[i].KSize == 16u &&
+                props[i].AType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
+                props[i].BType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
+                props[i].CType == VK_COMPONENT_TYPE_FLOAT32_KHR &&
+                props[i].ResultType == VK_COMPONENT_TYPE_FLOAT32_KHR) {
+                *out_f16_8x8x16 = 1;
+            }
+            if (props[i].MSize == 8u && props[i].NSize == 8u && props[i].KSize == 32u &&
+                props[i].AType == VK_COMPONENT_TYPE_SINT8_KHR &&
+                props[i].BType == VK_COMPONENT_TYPE_SINT8_KHR &&
+                props[i].CType == VK_COMPONENT_TYPE_SINT32_KHR &&
+                props[i].ResultType == VK_COMPONENT_TYPE_SINT32_KHR) {
+                *out_i8_8x8x32 = 1;
+            }
+        }
+    }
+    free(props);
+}
+
+static void probe_physical_device(VkInstance inst,
+                                  VkPhysicalDevice phys,
                                   uint32_t idx,
                                   ct2vk_device_info_t* out_info,
                                   int* out_ok_v13,
@@ -55,7 +97,9 @@ static void probe_physical_device(VkPhysicalDevice phys,
                                   uint64_t* out_min_align,
                                   uint32_t* out_min_sg,
                                   uint32_t* out_max_sg,
-                                  int* out_has_sg_ctrl) {
+                                  int* out_has_sg_ctrl,
+                                  int* out_cm_f16,
+                                  int* out_cm_i8) {
     memset(out_info, 0, sizeof(*out_info));
     out_info->index = idx;
     *out_ok_v13 = 0;
@@ -65,6 +109,8 @@ static void probe_physical_device(VkPhysicalDevice phys,
     if (out_min_sg) *out_min_sg = 8u;
     if (out_max_sg) *out_max_sg = 32u;
     if (out_has_sg_ctrl) *out_has_sg_ctrl = 0;
+    if (out_cm_f16) *out_cm_f16 = 0;
+    if (out_cm_i8)  *out_cm_i8  = 0;
 
     VkPhysicalDeviceProperties base_props;
     vkGetPhysicalDeviceProperties(phys, &base_props);
@@ -119,9 +165,12 @@ static void probe_physical_device(VkPhysicalDevice phys,
     if (out_min_sg) *out_min_sg = (p13.minSubgroupSize > 0) ? p13.minSubgroupSize : sg_props.subgroupSize;
     if (out_max_sg) *out_max_sg = (p13.maxSubgroupSize > 0) ? p13.maxSubgroupSize : sg_props.subgroupSize;
 
-    /* Features2 chain (Vulkan 1.1 + 1.2 + 1.3 core) */
+    /* Features2 chain (Vulkan 1.1 + 1.2 + 1.3 core + optional Cooperative Matrix) */
+    VkPhysicalDeviceCooperativeMatrixFeaturesKHR f_cm = {0};
+    f_cm.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR;
     VkPhysicalDeviceVulkan13Features f13 = {0};
     f13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    if (out_info->has_coopmat) f13.pNext = &f_cm;
     VkPhysicalDeviceVulkan12Features f12 = {0};
     f12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
     f12.pNext = &f13;
@@ -138,7 +187,17 @@ static void probe_physical_device(VkPhysicalDevice phys,
                           p13.integerDotProduct4x8BitPackedSignedAccelerated) ? 1u : 0u;
     if (out_has_sg_ctrl) {
         *out_has_sg_ctrl = (f13.subgroupSizeControl &&
+                            f13.computeFullSubgroups &&
                             (p13.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT)) ? 1 : 0;
+    }
+
+    if (out_info->has_coopmat && f_cm.cooperativeMatrix &&
+        f12.vulkanMemoryModel && f12.vulkanMemoryModelDeviceScope &&
+        (out_cm_f16 || out_cm_i8)) {
+        int cm_f16 = 0, cm_i8 = 0;
+        probe_coopmat_shapes(inst, phys, &cm_f16, &cm_i8);
+        if (out_cm_f16) *out_cm_f16 = cm_f16;
+        if (out_cm_i8)  *out_cm_i8  = cm_i8;
     }
 
     int has_sg_arith = (sg_props.supportedOperations & VK_SUBGROUP_FEATURE_ARITHMETIC_BIT) ? 1 : 0;
@@ -232,7 +291,7 @@ ct2vk_status_t ct2vk_vk_list_devices(ct2vk_device_info_t* out_devs,
     for (uint32_t i = 0; i < n; ++i) {
         ct2vk_device_info_t info;
         int ok = 0;
-        probe_physical_device(devs[i], i, &info, &ok, NULL, NULL, NULL, NULL, NULL, NULL);
+        probe_physical_device(inst, devs[i], i, &info, &ok, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
         if (out_devs && written < max_devs) {
             out_devs[written] = info;
         }
@@ -285,7 +344,7 @@ ct2vk_status_t ct2vk_vk_ctx_init(int32_t device_index, ct2vk_vk_ctx_t* out_ctx) 
         if (device_index >= 0 && (int32_t)i != device_index) continue;
         ct2vk_device_info_t info;
         int ok = 0;
-        probe_physical_device(devs[i], i, &info, &ok, NULL, NULL, NULL, NULL, NULL, NULL);
+        probe_physical_device(out_ctx->instance, devs[i], i, &info, &ok, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
         int sc = score_device(devs[i], &info, ok);
         if (sc > best_score) {
             best_score = sc;
@@ -303,10 +362,11 @@ ct2vk_status_t ct2vk_vk_ctx_init(int32_t device_index, ct2vk_vk_ctx_t* out_ctx) 
     free(devs);
 
     int ok_v13 = 0;
-    probe_physical_device(out_ctx->phys, (uint32_t)chosen, &out_ctx->info, &ok_v13,
+    probe_physical_device(out_ctx->instance, out_ctx->phys, (uint32_t)chosen, &out_ctx->info, &ok_v13,
                           &out_ctx->has_memory_budget, &out_ctx->max_buffer_size,
                           &out_ctx->min_ssbo_align, &out_ctx->min_subgroup_size,
-                          &out_ctx->max_subgroup_size, &out_ctx->has_subgroup_size_control);
+                          &out_ctx->max_subgroup_size, &out_ctx->has_subgroup_size_control,
+                          &out_ctx->has_coopmat_f16_8x8x16, &out_ctx->has_coopmat_i8_8x8x32);
     if (!ok_v13 || !find_compute_queue_family(out_ctx->phys, &out_ctx->queue_family)) {
         ct2vk_vk_ctx_destroy(out_ctx);
         return CT2VK_ERR_VULKAN;
@@ -321,13 +381,26 @@ ct2vk_status_t ct2vk_vk_ctx_init(int32_t device_index, ct2vk_vk_ctx_t* out_ctx) 
     qci.queueCount = 1;
     qci.pQueuePriorities = &q_prio;
 
-    /* Enable strictly Vulkan 1.3 core features (zero mandatory vendor extensions) */
+    /* Enable Vulkan 1.3 core features + optional VK_KHR_cooperative_matrix fast path */
+    int use_coopmat = (out_ctx->has_coopmat_f16_8x8x16 || out_ctx->has_coopmat_i8_8x8x32) ? 1 : 0;
+    const char* dev_exts[2];
+    uint32_t dev_ext_cnt = 0;
+    if (use_coopmat) {
+        dev_exts[dev_ext_cnt++] = VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME;
+    }
+
+    VkPhysicalDeviceCooperativeMatrixFeaturesKHR f_cm = {0};
+    f_cm.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR;
+    f_cm.cooperativeMatrix = VK_TRUE;
+
     VkPhysicalDeviceVulkan13Features f13 = {0};
     f13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    if (use_coopmat) f13.pNext = &f_cm;
     f13.shaderIntegerDotProduct = VK_TRUE;
     f13.maintenance4 = VK_TRUE;
     if (out_ctx->has_subgroup_size_control) {
         f13.subgroupSizeControl = VK_TRUE;
+        f13.computeFullSubgroups = VK_TRUE;
     }
 
     VkPhysicalDeviceVulkan12Features f12 = {0};
@@ -336,6 +409,10 @@ ct2vk_status_t ct2vk_vk_ctx_init(int32_t device_index, ct2vk_vk_ctx_t* out_ctx) 
     f12.storageBuffer8BitAccess = VK_TRUE;
     f12.shaderInt8 = VK_TRUE;
     f12.shaderFloat16 = VK_TRUE;
+    if (use_coopmat) {
+        f12.vulkanMemoryModel = VK_TRUE;
+        f12.vulkanMemoryModelDeviceScope = VK_TRUE;
+    }
 
     VkPhysicalDeviceVulkan11Features f11 = {0};
     f11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
@@ -351,6 +428,8 @@ ct2vk_status_t ct2vk_vk_ctx_init(int32_t device_index, ct2vk_vk_ctx_t* out_ctx) 
     dci.pNext = &f2;
     dci.queueCreateInfoCount = 1;
     dci.pQueueCreateInfos = &qci;
+    dci.enabledExtensionCount = dev_ext_cnt;
+    dci.ppEnabledExtensionNames = (dev_ext_cnt > 0u) ? dev_exts : NULL;
 
     VkResult r = vkCreateDevice(out_ctx->phys, &dci, NULL, &out_ctx->device);
     if (r != VK_SUCCESS) {

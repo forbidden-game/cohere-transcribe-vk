@@ -1,11 +1,14 @@
 #version 460 core
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 
-// F16 Embedding Lookup: Out[d] = float(Embed[token_id * D + d]).
+// F16 Token Embedding lookup: Out[0..D-1] = float(Embed[tid, 0..D-1]).
+// When token_id == 0xFFFFFFFFu, reads token_id dynamically from GPU decode State[0]
+// (enabling multi-token GPU autoregressive batching with zero CPU-GPU roundtrip!).
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly  buffer BufE { float16_t Embed[]; };
-layout(binding = 1, std430) writeonly buffer BufY { float     Out[]; };
+layout(binding = 0, std430) readonly  buffer BufE { float16_t E[]; };
+layout(binding = 1, std430) readonly  buffer BufS { uint      State[]; };
+layout(binding = 2, std430) writeonly buffer BufY { float     Y[]; };
 
 layout(push_constant) uniform PC {
     uint token_id;
@@ -13,7 +16,9 @@ layout(push_constant) uniform PC {
 };
 
 void main() {
+    if (token_id == 0xFFFFFFFFu && State[1] != 0u) return;
     uint d = gl_GlobalInvocationID.x;
     if (d >= D) return;
-    Out[d] = float(Embed[token_id * D + d]);
+    uint tid = (token_id == 0xFFFFFFFFu) ? State[0] : token_id;
+    Y[d] = float(E[tid * D + d]);
 }

@@ -1,36 +1,69 @@
 #version 460 core
-#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 
-// Fused SwiGLU + Dynamic Per-Token INT8 Quantization:
-//   y[m, d] = SiLU(Gate[m, d]) * Up[m, d] -> Q[m, d] (int8), sQ[m] (float).
-// 1 workgroup per token row.
+// Single-Pass Vectorized Fused SwiGLU + Dynamic Per-Token INT8 Quantization:
+//   Reads Gate & Up ONCE via vec4 (128-bit), computes exp(-g) ONCE into registers/SLM,
+//   and writes packed uint32 (4x int8) -> 2x fewer global reads, 2x fewer exp(), 4x fewer global writes!
+//   Supports D divisible by 4, D <= 4096 (Encoder d_ff=3840, Decoder d_ff=3072).
+// Dispatch: gx = M, gy = 1, gz = 1; local_size_x = 256.
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly  buffer BufG  { float  Gate[]; };
-layout(binding = 1, std430) readonly  buffer BufU  { float  Up[]; };
-layout(binding = 2, std430) writeonly buffer BufQ  { int8_t Q[]; };
-layout(binding = 3, std430) writeonly buffer BufSQ { float  sQ[]; };
+layout(binding = 0, std430) readonly  buffer BufG  { vec4  Gate4[]; }; // [M, D/4]
+layout(binding = 1, std430) readonly  buffer BufU  { vec4  Up4[]; };   // [M, D/4]
+layout(binding = 2, std430) writeonly buffer BufQ  { uint  Q_u32[]; }; // [M, D/4]
+layout(binding = 3, std430) writeonly buffer BufSQ { float sQ[]; };    // [M]
 
 layout(push_constant) uniform PC {
     uint M;
     uint D;
+    uint interleaved_gu; // 0: Gate4[m,d] & Up4[m,d]; 1: Gate4[(2*m)*D4+d] & Gate4[(2*m+1)*D4+d]
 };
 
 shared float s_max[32];
+
+uint pack_i8x4(vec4 v, float inv_sc) {
+    ivec4 q = ivec4(clamp(round(v * inv_sc), vec4(-127.0), vec4(127.0)));
+    return (uint(q.x) & 0xFFu)
+         | ((uint(q.y) & 0xFFu) << 8u)
+         | ((uint(q.z) & 0xFFu) << 16u)
+         | ((uint(q.w) & 0xFFu) << 24u);
+}
 
 void main() {
     uint row = gl_WorkGroupID.x;
     if (row >= M) return;
     uint tid = gl_LocalInvocationID.x;
-    uint base = row * D;
+    uint D4 = D >> 2u; // 960 for D=3840 (<= 4 iterations per thread!), 768 for D=3072 (3 iterations!)
+    uint base4 = row * D4;
+    uint g_base = (interleaved_gu != 0u) ? ((row * 2u) * D4) : base4;
+    uint u_base = (interleaved_gu != 0u) ? ((row * 2u + 1u) * D4) : base4;
 
+    // Cache up to 4 vec4 (= 16 floats/thread -> 4096 floats/WG!) right in registers! Zero SLM spill!
+    vec4 y_reg[4];
     float local_max = 0.0;
-    for (uint i = tid; i < D; i += 256u) {
-        float g = Gate[base + i];
-        float y = (g / (1.0 + exp(-g))) * Up[base + i];
-        local_max = max(local_max, abs(y));
+
+    if (D4 <= 1024u) {
+        for (uint it = 0u; it < 4u; ++it) {
+            uint i4 = tid + it * 256u;
+            if (i4 < D4) {
+                vec4 g = Gate4[g_base + i4];
+                vec4 u = (interleaved_gu != 0u) ? Gate4[u_base + i4] : Up4[u_base + i4];
+                vec4 y = (g / (vec4(1.0) + exp(-g))) * u;
+                y_reg[it] = y;
+                vec4 ay = abs(y);
+                local_max = max(local_max, max(max(ay.x, ay.y), max(ay.z, ay.w)));
+            }
+        }
+    } else {
+        for (uint i4 = tid; i4 < D4; i4 += 256u) {
+            vec4 g = Gate4[g_base + i4];
+            vec4 u = (interleaved_gu != 0u) ? Gate4[u_base + i4] : Up4[u_base + i4];
+            vec4 y = (g / (vec4(1.0) + exp(-g))) * u;
+            vec4 ay = abs(y);
+            local_max = max(local_max, max(max(ay.x, ay.y), max(ay.z, ay.w)));
+        }
     }
+
     float sg_max = subgroupMax(local_max);
     if (subgroupElect()) s_max[gl_SubgroupID] = sg_max;
     barrier();
@@ -45,10 +78,19 @@ void main() {
     barrier();
 
     float inv_sc = 1.0 / s_max[0];
-    for (uint i = tid; i < D; i += 256u) {
-        float g = Gate[base + i];
-        float y = (g / (1.0 + exp(-g))) * Up[base + i];
-        float q = clamp(round(y * inv_sc), -127.0, 127.0);
-        Q[base + i] = int8_t(int(q));
+    if (D4 <= 1024u) {
+        for (uint it = 0u; it < 4u; ++it) {
+            uint i4 = tid + it * 256u;
+            if (i4 < D4) {
+                Q_u32[base4 + i4] = pack_i8x4(y_reg[it], inv_sc);
+            }
+        }
+    } else {
+        for (uint i4 = tid; i4 < D4; i4 += 256u) {
+            vec4 g = Gate4[g_base + i4];
+            vec4 u = (interleaved_gu != 0u) ? Gate4[u_base + i4] : Up4[u_base + i4];
+            vec4 y = (g / (vec4(1.0) + exp(-g))) * u;
+            Q_u32[base4 + i4] = pack_i8x4(y, inv_sc);
+        }
     }
 }

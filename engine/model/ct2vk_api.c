@@ -126,6 +126,22 @@ void ct2vk_session_free(ct2vk_session_t* session) {
     free(session);
 }
 
+typedef struct {
+    const float*           pcm;
+    size_t                 len;
+    const ct2vk_mel_cfg_t* cfg;
+    float*                 mel;
+    uint32_t               tot;
+    uint32_t               val;
+    ct2vk_status_t         st;
+} mel_prefetch_job_t;
+
+static void mel_prefetch_worker(void* arg) {
+    mel_prefetch_job_t* j = (mel_prefetch_job_t*)arg;
+    /* Run on 1 core so background Mel never contends with active GPU DRAM bandwidth on UMA */
+    j->st = ct2vk_mel_compute_ex(j->pcm, j->len, j->cfg, 1u, &j->mel, &j->tot, &j->val);
+}
+
 ct2vk_status_t ct2vk_transcribe_f32(ct2vk_session_t* session,
                                     const float* pcm16k,
                                     size_t n_samples,
@@ -195,20 +211,56 @@ ct2vk_status_t ct2vk_transcribe_f32(ct2vk_session_t* session,
     double sum_dec_ms = 0.0;
     uint32_t sum_tokens = 0u;
 
+    /* For >35s multi-chunk audio, overlap chunk[ci+1] Mel on CPU with chunk[ci] GPU Encode+Decode */
+    pal_thread_t* pf_th = NULL;
+    mel_prefetch_job_t pf_job;
+    memset(&pf_job, 0, sizeof(pf_job));
+    int has_pf = 0;
+
     for (size_t ci = 0u; ci < n_chunks; ++ci) {
         const float* ch_pcm = pcm16k + spans[ci].start;
         size_t ch_len = spans[ci].end - spans[ci].start;
 
         float* mel = NULL;
         uint32_t mel_tot = 0u, mel_val = 0u;
-        st = ct2vk_mel_compute(ch_pcm, ch_len, &mel_cfg, &mel, &mel_tot, &mel_val);
+        if (has_pf) {
+            if (pf_th) {
+                pal_thread_join(pf_th);
+                pf_th = NULL;
+            }
+            mel     = pf_job.mel;
+            mel_tot = pf_job.tot;
+            mel_val = pf_job.val;
+            st      = pf_job.st;
+            pf_job.mel = NULL;
+            has_pf  = 0;
+        } else {
+            st = ct2vk_mel_compute(ch_pcm, ch_len, &mel_cfg, &mel, &mel_tot, &mel_val);
+        }
+
         if (st == CT2VK_ERR_UNSUPPORTED_AUDIO && ch_len < (size_t)h->hop_length * 2u) {
             /* Trailing ultra-short tail chunk (<20ms): skip gracefully */
+            free(mel);
             chunk_texts[ci] = (char*)calloc(1, 1);
             st = CT2VK_OK;
             continue;
         }
-        if (st != CT2VK_OK) break;
+        if (st != CT2VK_OK) {
+            free(mel);
+            break;
+        }
+
+        if (ci + 1u < n_chunks) {
+            pf_job.pcm = pcm16k + spans[ci + 1u].start;
+            pf_job.len = spans[ci + 1u].end - spans[ci + 1u].start;
+            pf_job.cfg = &mel_cfg;
+            pf_job.mel = NULL;
+            pf_job.tot = 0u;
+            pf_job.val = 0u;
+            pf_job.st  = CT2VK_OK;
+            pf_th = pal_thread_create(mel_prefetch_worker, &pf_job);
+            if (pf_th) has_pf = 1;
+        }
 
         uint32_t enc_T = 0u;
         double enc_ms = 0.0;
@@ -227,6 +279,11 @@ ct2vk_status_t ct2vk_transcribe_f32(ct2vk_session_t* session,
 
         st = ct2vk_spm_decode(&m->file, tok_buf, gen_n, &chunk_texts[ci]);
         if (st != CT2VK_OK) break;
+    }
+
+    if (has_pf) {
+        if (pf_th) pal_thread_join(pf_th);
+        free(pf_job.mel);
     }
 
     if (st == CT2VK_OK) {

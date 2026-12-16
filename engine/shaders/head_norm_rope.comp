@@ -63,7 +63,7 @@ void main() {
         if (tid < half_d) {
             float x1 = s_vec[tid];
             float x2 = s_vec[tid + half_d];
-            float inv_freq = pow(rope_theta, -2.0 * float(tid) / float(D));
+            float inv_freq = exp2((-2.0 * float(tid) / float(D)) * log2(rope_theta));
             float ang = float(pos_offset + t) * inv_freq;
             float c = cos(ang);
             float s = sin(ang);

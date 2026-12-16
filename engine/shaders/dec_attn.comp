@@ -1,110 +1,216 @@
 #version 460 core
 #extension GL_KHR_shader_subgroup_arithmetic : require
 
-// Single-token (M=1) Exact FP32 GQA / MHA Attention (handles BOTH Self-Attn and Cross-Attn!):
-//   Q: [H_q, D] (contiguous single-token heads, D <= 128)
-//   K: [H_kv, kv_stride, D]
-//   V: [H_kv, kv_stride, D]
-//   Out: [H_q * D]
-// Dispatch: gx = H_q, gy = 1, gz = 1; WG = 128 threads (1 thread per D=128!).
+// Flash-Decoding Split-K Single-Token (M=1) GQA/MHA Attention over FP16 KV Cache:
+//   Q:      vec4[H_q, D/4]          (F32, D divisible by 4, D <= 128; Cohere Decoder D=128)
+//   K:      uvec2[H_kv, kv_stride, D/4] (FP16 packed via packHalf2x16: 4 halfs per uvec2)
+//   V:      uvec2[H_kv, kv_stride, D/4] (FP16 packed via packHalf2x16)
+//   Out:    float[H_q, D]           (written directly when num_splits == 1)
+//   PartO:  float[H_q, num_splits, D]   (written when num_splits > 1)
+//   PartML: float[H_q, num_splits, 2]   (written when num_splits > 1: [max, sum])
+//
+// Zero barriers and zero shared memory traffic inside the K/V streaming loop!
+// Dispatch: gx = H_q, gy = num_splits, gz = 1; local_size_x = 128 (req_sg = 16 on Intel, 32/64 on NV/AMD).
 layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly  buffer BufQ { float Q[]; };
-layout(binding = 1, std430) readonly  buffer BufK { float K[]; };
-layout(binding = 2, std430) readonly  buffer BufV { float V[]; };
-layout(binding = 3, std430) writeonly buffer BufO { float Out[]; };
+layout(binding = 0, std430) readonly  buffer BufQ     { vec4  Q4[]; };
+layout(binding = 1, std430) readonly  buffer BufK     { uvec2 K_u2[]; };
+layout(binding = 2, std430) readonly  buffer BufV     { uvec2 V_u2[]; };
+layout(binding = 3, std430) writeonly buffer BufO     { float Out[]; };
+layout(binding = 4, std430) writeonly buffer BufPO    { float PartO[]; };
+layout(binding = 5, std430) writeonly buffer BufPML   { float PartML[]; };
+layout(binding = 6, std430) readonly  buffer BufState { uint  State[]; };
 
 layout(push_constant) uniform PC {
     uint  H_q;
     uint  H_kv;
     uint  D;
-    uint  seq_len;    // Self-Attn: pos + 1; Cross-Attn: enc_T
-    uint  kv_stride;  // Self-Attn: max_dec_pos; Cross-Attn: enc_T
-    float scale;      // 1.0 / sqrt(D)
+    uint  seq_len;
+    uint  kv_stride;
+    uint  num_splits;
+    float scale;
 };
 
-const uint BLOCK_K = 128u;
-shared float s_q[128];
-shared float s_scores[BLOCK_K];
-shared float s_red[32];
-shared float s_new_max;
-shared float s_bsum;
+// Up to 16 subgroups per WG (supports sg_size >= 8), D <= 128 -> 8 KiB SLM
+shared float s_o[16u * 128u];
+shared float s_m[16];
+shared float s_l[16];
 
 void main() {
-    uint h = gl_WorkGroupID.x;
-    if (h >= H_q) return;
+    if (State[1] != 0u) return;
 
-    uint tid = gl_LocalInvocationID.x;
-    uint sg_id = gl_SubgroupID;
-    uint lane = gl_SubgroupInvocationID;
-    uint sg_size = gl_SubgroupSize;
+    uint h     = gl_WorkGroupID.x;
+    uint split = gl_WorkGroupID.y;
+    if (h >= H_q || split >= num_splits) return;
+
+    uint tid    = gl_LocalInvocationID.x;
+    uint sg_id  = gl_SubgroupID;
+    uint lane   = gl_SubgroupInvocationID;
+    uint sg_sz  = gl_SubgroupSize;
     uint num_sg = gl_NumSubgroups;
 
+    uint D4 = D >> 2u; // 32 for D=128
     uint gqa_group = H_q / H_kv;
     uint kv_h = h / gqa_group;
-    uint kv_head_base = kv_h * kv_stride * D;
+    uint kv_head_row0 = kv_h * kv_stride;
 
-    if (tid < D) s_q[tid] = Q[h * D + tid];
-    barrier();
+    uint chunk   = (seq_len + num_splits - 1u) / num_splits;
+    uint k_start = split * chunk;
+    uint k_end   = min(k_start + chunk, seq_len);
 
-    float out_d = 0.0;
-    float running_max = -3.402823466e+38;
-    float running_sum = 0.0;
+    float m_i = -3.402823466e+38;
+    float l_i = 0.0;
 
-    for (uint kb = 0u; kb < seq_len; kb += BLOCK_K) {
-        uint blen = min(BLOCK_K, seq_len - kb);
+    if (sg_sz == 16u && D == 128u) {
+        // Intel Xe optimal path: 16 lanes x 2 uvec2 = 128 dims held in 8 FP32 registers/lane!
+        uint q_base = h * 32u;
+        vec4 q0 = Q4[q_base + lane];
+        vec4 q1 = Q4[q_base + lane + 16u];
+        vec4 o0 = vec4(0.0);
+        vec4 o1 = vec4(0.0);
 
-        for (uint j = sg_id; j < blen; j += num_sg) {
-            uint k_base = kv_head_base + (kb + j) * D;
-            float dot_acc = 0.0;
-            for (uint d = lane; d < D; d += sg_size) {
-                dot_acc += s_q[d] * K[k_base + d];
+        for (uint k = k_start + sg_id; k < k_end; k += num_sg) {
+            uint row_base = (kv_head_row0 + k) * 32u;
+            uvec2 k0u = K_u2[row_base + lane];
+            uvec2 k1u = K_u2[row_base + lane + 16u];
+            uvec2 v0u = V_u2[row_base + lane];
+            uvec2 v1u = V_u2[row_base + lane + 16u];
+
+            vec4 k0 = vec4(unpackHalf2x16(k0u.x), unpackHalf2x16(k0u.y));
+            vec4 k1 = vec4(unpackHalf2x16(k1u.x), unpackHalf2x16(k1u.y));
+            float d = dot(q0, k0) + dot(q1, k1);
+            float score = subgroupAdd(d) * scale;
+
+            vec4 v0 = vec4(unpackHalf2x16(v0u.x), unpackHalf2x16(v0u.y));
+            vec4 v1 = vec4(unpackHalf2x16(v1u.x), unpackHalf2x16(v1u.y));
+
+            float new_m = max(m_i, score);
+            float alpha = (l_i > 0.0) ? exp(m_i - new_m) : 0.0;
+            float p     = exp(score - new_m);
+            l_i = l_i * alpha + p;
+            m_i = new_m;
+            o0  = o0 * alpha + p * v0;
+            o1  = o1 * alpha + p * v1;
+        }
+
+        if (subgroupElect()) {
+            s_m[sg_id] = m_i;
+            s_l[sg_id] = l_i;
+        }
+        uint ob0 = sg_id * 128u + lane * 4u;
+        s_o[ob0 + 0u] = o0.x; s_o[ob0 + 1u] = o0.y; s_o[ob0 + 2u] = o0.z; s_o[ob0 + 3u] = o0.w;
+        uint ob1 = ob0 + 64u;
+        s_o[ob1 + 0u] = o1.x; s_o[ob1 + 1u] = o1.y; s_o[ob1 + 2u] = o1.z; s_o[ob1 + 3u] = o1.w;
+    } else if (sg_sz == 32u && D == 128u) {
+        // NVIDIA / AMD Wave32 optimal path: 32 lanes x 1 uvec2 = 128 dims held in 4 FP32 registers/lane!
+        vec4 q0 = Q4[h * 32u + lane];
+        vec4 o0 = vec4(0.0);
+
+        for (uint k = k_start + sg_id; k < k_end; k += num_sg) {
+            uint idx = (kv_head_row0 + k) * 32u + lane;
+            uvec2 k0u = K_u2[idx];
+            uvec2 v0u = V_u2[idx];
+
+            vec4 k0 = vec4(unpackHalf2x16(k0u.x), unpackHalf2x16(k0u.y));
+            float score = subgroupAdd(dot(q0, k0)) * scale;
+
+            vec4 v0 = vec4(unpackHalf2x16(v0u.x), unpackHalf2x16(v0u.y));
+
+            float new_m = max(m_i, score);
+            float alpha = (l_i > 0.0) ? exp(m_i - new_m) : 0.0;
+            float p     = exp(score - new_m);
+            l_i = l_i * alpha + p;
+            m_i = new_m;
+            o0  = o0 * alpha + p * v0;
+        }
+
+        if (subgroupElect()) {
+            s_m[sg_id] = m_i;
+            s_l[sg_id] = l_i;
+        }
+        uint ob0 = sg_id * 128u + lane * 4u;
+        s_o[ob0 + 0u] = o0.x; s_o[ob0 + 1u] = o0.y; s_o[ob0 + 2u] = o0.z; s_o[ob0 + 3u] = o0.w;
+    } else {
+        // Portable fallback for any sg_size (8/64) or D <= 128
+        vec4 q_arr[4];
+        vec4 o_arr[4];
+        for (uint it = 0u; it < 4u; ++it) {
+            uint i = lane + it * sg_sz;
+            q_arr[it] = (i < D4) ? Q4[h * D4 + i] : vec4(0.0);
+            o_arr[it] = vec4(0.0);
+        }
+
+        for (uint k = k_start + sg_id; k < k_end; k += num_sg) {
+            uint row_base = (kv_head_row0 + k) * D4;
+            float d = 0.0;
+            for (uint it = 0u; it < 4u; ++it) {
+                uint i = lane + it * sg_sz;
+                if (i < D4) {
+                    uvec2 ku = K_u2[row_base + i];
+                    vec4 kv = vec4(unpackHalf2x16(ku.x), unpackHalf2x16(ku.y));
+                    d += dot(q_arr[it], kv);
+                }
             }
-            float total = subgroupAdd(dot_acc);
-            if (subgroupElect()) s_scores[j] = total * scale;
-        }
-        barrier();
+            float score = subgroupAdd(d) * scale;
+            float new_m = max(m_i, score);
+            float alpha = (l_i > 0.0) ? exp(m_i - new_m) : 0.0;
+            float p     = exp(score - new_m);
+            l_i = l_i * alpha + p;
+            m_i = new_m;
 
-        float local_max = (tid < blen) ? s_scores[tid] : -3.402823466e+38;
-        float sg_max = subgroupMax(local_max);
-        if (subgroupElect()) s_red[sg_id] = sg_max;
-        barrier();
-
-        if (tid == 0u) {
-            float bmax = -3.402823466e+38;
-            for (uint s = 0u; s < num_sg; ++s) bmax = max(bmax, s_red[s]);
-            s_new_max = max(running_max, bmax);
-        }
-        barrier();
-        float new_max = s_new_max;
-
-        float p_val = (tid < blen) ? exp(s_scores[tid] - new_max) : 0.0;
-        if (tid < blen) s_scores[tid] = p_val;
-        float sg_sum = subgroupAdd(p_val);
-        if (subgroupElect()) s_red[sg_id] = sg_sum;
-        barrier();
-
-        if (tid == 0u) {
-            float bsum = 0.0;
-            for (uint s = 0u; s < num_sg; ++s) bsum += s_red[s];
-            s_bsum = bsum;
-        }
-        barrier();
-
-        float alpha = (running_sum > 0.0) ? exp(running_max - new_max) : 0.0;
-        out_d *= alpha;
-        running_sum = running_sum * alpha + s_bsum;
-        running_max = new_max;
-
-        if (tid < D) {
-            for (uint j = 0u; j < blen; ++j) {
-                out_d += s_scores[j] * V[kv_head_base + (kb + j) * D + tid];
+            for (uint it = 0u; it < 4u; ++it) {
+                uint i = lane + it * sg_sz;
+                if (i < D4) {
+                    uvec2 vu = V_u2[row_base + i];
+                    vec4 vv = vec4(unpackHalf2x16(vu.x), unpackHalf2x16(vu.y));
+                    o_arr[it] = o_arr[it] * alpha + p * vv;
+                }
             }
         }
-        barrier();
+
+        if (subgroupElect()) {
+            s_m[sg_id] = m_i;
+            s_l[sg_id] = l_i;
+        }
+        for (uint it = 0u; it < 4u; ++it) {
+            uint i = lane + it * sg_sz;
+            if (i < D4) {
+                uint ob = sg_id * 128u + i * 4u;
+                s_o[ob + 0u] = o_arr[it].x;
+                s_o[ob + 1u] = o_arr[it].y;
+                s_o[ob + 2u] = o_arr[it].z;
+                s_o[ob + 3u] = o_arr[it].w;
+            }
+        }
     }
 
+    barrier();
+
+    // Single parallel merge across all num_sg subgroups (1 thread per output dim tid < D)
     if (tid < D) {
-        Out[h * D + tid] = out_d / running_sum;
+        float gmax = -3.402823466e+38;
+        for (uint s = 0u; s < num_sg; ++s) {
+            if (s_l[s] > 0.0) gmax = max(gmax, s_m[s]);
+        }
+        float tot_l = 0.0;
+        float acc_o = 0.0;
+        for (uint s = 0u; s < num_sg; ++s) {
+            if (s_l[s] > 0.0) {
+                float w = exp(s_m[s] - gmax);
+                tot_l += s_l[s] * w;
+                acc_o += s_o[s * 128u + tid] * w;
+            }
+        }
+
+        if (num_splits == 1u) {
+            Out[h * D + tid] = (tot_l > 0.0) ? (acc_o / tot_l) : 0.0;
+        } else {
+            uint slot = h * num_splits + split;
+            PartO[slot * D + tid] = acc_o;
+            if (tid == 0u) {
+                PartML[slot * 2u + 0u] = gmax;
+                PartML[slot * 2u + 1u] = tot_l;
+            }
+        }
     }
 }

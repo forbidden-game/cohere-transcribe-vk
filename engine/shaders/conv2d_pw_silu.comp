@@ -1,10 +1,11 @@
 #version 460 core
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 
-// pre_encode 1x1 Pointwise Conv2D + exact valid_T mask + SiLU, [T, C, F] layout:
-//   X[T, C_in, F], W[C_out, C_in] (from [C_out, C_in, 1, 1]), B[C_out] -> Y[T, C_out, F].
-// Dispatch: gx = ceil(C_out / 16), gy = T, gz = F; WG = (16, 1, 1)? Better:
-//   gx = ceil((T * F) / 16), gy = ceil(C_out / 16) -> clean 16x16 tiled matmul!
+// Optimized pre_encode 1x1 Pointwise Conv2D + exact valid_T mask + SiLU, [T, C, F] layout:
+//   X[T, C_in, F], W[C_out, C_in], B[C_out] -> Y[T, C_out, F].
+//   Tile: 32 in (T*F) x 32 in C_out, BK=16; WG=(16, 16), 2x2 outputs/thread (4x reuse vs 16x16).
+//   Precomputes (t, f) once outside K-loop and pads SLM (+1) to eliminate bank conflicts.
+// Dispatch: gx = ceil((T * F) / 32), gy = ceil(C_out / 32), gz = 1.
 layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
 layout(binding = 0, std430) readonly  buffer BufX { float     X[]; };
@@ -20,41 +21,82 @@ layout(push_constant) uniform PC {
     uint valid_T;
 };
 
-shared float shX[16][16]; // [k_local][tf_local]
-shared float shW[16][16]; // [cout_local][k_local]
+shared float shX[16][33]; // [k_local][tf_local]
+shared float shW[32][17]; // [co_local][k_local]
 
 void main() {
-    uint lx = gl_LocalInvocationID.x; // 0..15 -> tf
-    uint ly = gl_LocalInvocationID.y; // 0..15 -> c_out
-    uint tf = gl_WorkGroupID.x * 16u + lx;
-    uint co = gl_WorkGroupID.y * 16u + ly;
+    uint lx = gl_LocalInvocationID.x; // 0..15
+    uint ly = gl_LocalInvocationID.y; // 0..15
+
+    uint tf0 = gl_WorkGroupID.x * 32u + lx;
+    uint tf1 = tf0 + 16u;
+    uint co0 = gl_WorkGroupID.y * 32u + ly;
+    uint co1 = co0 + 16u;
 
     uint total_tf = T * F;
-    uint t = tf / F;
-    uint f = tf - t * F;
+    bool v_tf0 = (tf0 < total_tf);
+    bool v_tf1 = (tf1 < total_tf);
+    bool v_co0 = (co0 < C_out);
+    bool v_co1 = (co1 < C_out);
 
-    float acc = 0.0;
+    uint t0 = tf0 / F;
+    uint f0 = tf0 - t0 * F;
+    uint t1 = tf1 / F;
+    uint f1 = tf1 - t1 * F;
+
+    uint x_base0 = t0 * C_in * F + f0;
+    uint x_base1 = t1 * C_in * F + f1;
+    uint w_base0 = co0 * C_in;
+    uint w_base1 = co1 * C_in;
+
+    float a00 = 0.0, a01 = 0.0, a10 = 0.0, a11 = 0.0;
     for (uint kb = 0u; kb < C_in; kb += 16u) {
         uint ci_x = kb + ly;
-        shX[ly][lx] = (tf < total_tf && ci_x < C_in) ? X[(t * C_in + ci_x) * F + f] : 0.0;
+        shX[ly][lx]       = (v_tf0 && ci_x < C_in) ? X[x_base0 + ci_x * F] : 0.0;
+        shX[ly][lx + 16u] = (v_tf1 && ci_x < C_in) ? X[x_base1 + ci_x * F] : 0.0;
 
         uint ci_w = kb + lx;
-        shW[ly][lx] = (co < C_out && ci_w < C_in) ? float(W[co * C_in + ci_w]) : 0.0;
+        shW[ly][lx]       = (v_co0 && ci_w < C_in) ? float(W[w_base0 + ci_w]) : 0.0;
+        shW[ly + 16u][lx] = (v_co1 && ci_w < C_in) ? float(W[w_base1 + ci_w]) : 0.0;
         barrier();
 
         for (uint k = 0u; k < 16u; ++k) {
-            acc += shW[ly][k] * shX[k][lx];
+            float w0 = shW[ly][k];
+            float w1 = shW[ly + 16u][k];
+            float x0 = shX[k][lx];
+            float x1 = shX[k][lx + 16u];
+            a00 += w0 * x0;
+            a01 += w0 * x1;
+            a10 += w1 * x0;
+            a11 += w1 * x1;
         }
         barrier();
     }
 
-    if (tf < total_tf && co < C_out) {
-        uint out_idx = (t * C_out + co) * F + f;
-        if (t >= valid_T) {
-            Y[out_idx] = 0.0;
-        } else {
-            float v = acc + B[co];
-            Y[out_idx] = v / (1.0 + exp(-v)); // SiLU
+    if (v_co0) {
+        float b0 = B[co0];
+        if (v_tf0) {
+            uint idx = (t0 * C_out + co0) * F + f0;
+            float v = a00 + b0;
+            Y[idx] = (t0 < valid_T) ? (v / (1.0 + exp(-v))) : 0.0;
+        }
+        if (v_tf1) {
+            uint idx = (t1 * C_out + co0) * F + f1;
+            float v = a01 + b0;
+            Y[idx] = (t1 < valid_T) ? (v / (1.0 + exp(-v))) : 0.0;
+        }
+    }
+    if (v_co1) {
+        float b1 = B[co1];
+        if (v_tf0) {
+            uint idx = (t0 * C_out + co1) * F + f0;
+            float v = a10 + b1;
+            Y[idx] = (t0 < valid_T) ? (v / (1.0 + exp(-v))) : 0.0;
+        }
+        if (v_tf1) {
+            uint idx = (t1 * C_out + co1) * F + f1;
+            float v = a11 + b1;
+            Y[idx] = (t1 < valid_T) ? (v / (1.0 + exp(-v))) : 0.0;
         }
     }
 }

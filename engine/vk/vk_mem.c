@@ -1,5 +1,7 @@
 #include "vk_mem.h"
+#include "../pal/pal.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static VkDeviceSize align_up_dev(VkDeviceSize v, VkDeviceSize a) {
@@ -192,13 +194,12 @@ ct2vk_status_t ct2vk_vk_weight_pool_init(const ct2vk_vk_ctx_t* ctx,
     return CT2VK_OK;
 }
 
-ct2vk_status_t ct2vk_vk_weight_pool_upload(const ct2vk_vk_ctx_t* ctx,
-                                           ct2vk_vk_weight_pool_t* pool,
-                                           VkCommandPool cmd_pool,
-                                           const void* src_host,
-                                           VkDeviceSize bytes,
-                                           ct2vk_vk_slice_t* out_slice) {
-    if (!ctx || !pool || !src_host || bytes == 0 || !out_slice) return CT2VK_ERR_INVALID_ARG;
+ct2vk_status_t ct2vk_vk_weight_pool_reserve(const ct2vk_vk_ctx_t* ctx,
+                                            ct2vk_vk_weight_pool_t* pool,
+                                            VkDeviceSize bytes,
+                                            ct2vk_vk_slice_t* out_slice,
+                                            void** out_mapped) {
+    if (!ctx || !pool || bytes == 0 || !out_slice) return CT2VK_ERR_INVALID_ARG;
 
     VkDeviceSize align = (ctx->min_ssbo_align > 256u) ? ctx->min_ssbo_align : 256u;
     VkDeviceSize aligned_bytes = align_up_dev(bytes, align);
@@ -225,24 +226,191 @@ ct2vk_status_t ct2vk_vk_weight_pool_upload(const ct2vk_vk_ctx_t* ctx,
     }
 
     VkDeviceSize off = pool->slab_used[sidx];
-    ct2vk_status_t st = ct2vk_vk_upload_slice(
-        ctx, cmd_pool, &pool->staging, &pool->slabs[sidx], off, src_host, bytes);
-    if (st != CT2VK_OK) return st;
-
     pool->slab_used[sidx] = off + aligned_bytes;
+
     out_slice->buffer = pool->slabs[sidx].buffer;
     out_slice->offset = off;
-    out_slice->size = bytes;
+    out_slice->size   = bytes;
+    if (out_mapped) {
+        *out_mapped = pool->slabs[sidx].mapped ? ((uint8_t*)pool->slabs[sidx].mapped + off) : NULL;
+    }
     return CT2VK_OK;
+}
+
+ct2vk_status_t ct2vk_vk_weight_pool_enqueue_rows(ct2vk_vk_weight_pool_t* pool,
+                                                 void* dst_mapped,
+                                                 const void* const* srcs,
+                                                 const size_t* src_row_bytes,
+                                                 uint32_t src_count,
+                                                 size_t rows) {
+    if (!pool || !dst_mapped || !srcs || !src_row_bytes ||
+        src_count == 0u || src_count > 3u || rows == 0u) {
+        return CT2VK_ERR_INVALID_ARG;
+    }
+    if (pool->copy_job_count >= pool->copy_job_cap) {
+        uint32_t new_cap = (pool->copy_job_cap == 0u) ? 512u : (pool->copy_job_cap * 2u);
+        ct2vk_vk_copy_job_t* grown = (ct2vk_vk_copy_job_t*)realloc(
+            pool->copy_jobs, (size_t)new_cap * sizeof(ct2vk_vk_copy_job_t));
+        if (!grown) return CT2VK_ERR_OOM;
+        pool->copy_jobs = grown;
+        pool->copy_job_cap = new_cap;
+    }
+    ct2vk_vk_copy_job_t* j = &pool->copy_jobs[pool->copy_job_count++];
+    memset(j, 0, sizeof(*j));
+    j->dst       = (uint8_t*)dst_mapped;
+    j->src_count = src_count;
+    j->rows      = rows;
+    size_t row_sum = 0u;
+    for (uint32_t s = 0u; s < src_count; ++s) {
+        j->srcs[s]          = (const uint8_t*)srcs[s];
+        j->src_row_bytes[s] = src_row_bytes[s];
+        row_sum += src_row_bytes[s];
+    }
+    j->total_bytes = rows * row_sum;
+    return CT2VK_OK;
+}
+
+ct2vk_status_t ct2vk_vk_weight_pool_upload(const ct2vk_vk_ctx_t* ctx,
+                                           ct2vk_vk_weight_pool_t* pool,
+                                           VkCommandPool cmd_pool,
+                                           const void* src_host,
+                                           VkDeviceSize bytes,
+                                           ct2vk_vk_slice_t* out_slice) {
+    if (!ctx || !pool || !src_host || bytes == 0 || !out_slice) return CT2VK_ERR_INVALID_ARG;
+
+    void* mapped = NULL;
+    ct2vk_status_t st = ct2vk_vk_weight_pool_reserve(ctx, pool, bytes, out_slice, &mapped);
+    if (st != CT2VK_OK) return st;
+
+    if (mapped) {
+        memcpy(mapped, src_host, (size_t)bytes);
+        return CT2VK_OK;
+    }
+
+    /* Find the slab that owns out_slice->buffer (always last slab when newly allocated or reused) */
+    uint32_t sidx = pool->slab_count - 1u;
+    return ct2vk_vk_upload_slice(
+        ctx, cmd_pool, &pool->staging, &pool->slabs[sidx], out_slice->offset, src_host, bytes);
+}
+
+ct2vk_status_t ct2vk_vk_weight_pool_upload_mmap(const ct2vk_vk_ctx_t* ctx,
+                                                ct2vk_vk_weight_pool_t* pool,
+                                                VkCommandPool cmd_pool,
+                                                const void* src_persistent,
+                                                VkDeviceSize bytes,
+                                                ct2vk_vk_slice_t* out_slice) {
+    if (!ctx || !pool || !src_persistent || bytes == 0 || !out_slice) return CT2VK_ERR_INVALID_ARG;
+
+    void* mapped = NULL;
+    ct2vk_status_t st = ct2vk_vk_weight_pool_reserve(ctx, pool, bytes, out_slice, &mapped);
+    if (st != CT2VK_OK) return st;
+
+    if (mapped) {
+        const void* srcs[1] = { src_persistent };
+        size_t rbytes[1] = { (size_t)bytes };
+        return ct2vk_vk_weight_pool_enqueue_rows(pool, mapped, srcs, rbytes, 1u, 1u);
+    }
+
+    uint32_t sidx = pool->slab_count - 1u;
+    return ct2vk_vk_upload_slice(
+        ctx, cmd_pool, &pool->staging, &pool->slabs[sidx], out_slice->offset, src_persistent, bytes);
+}
+
+typedef struct {
+    const ct2vk_vk_copy_job_t* jobs;
+    uint32_t                   start;
+    uint32_t                   end;
+} copy_worker_ctx_t;
+
+static void weight_copy_worker(void* arg) {
+    copy_worker_ctx_t* w = (copy_worker_ctx_t*)arg;
+    for (uint32_t i = w->start; i < w->end; ++i) {
+        const ct2vk_vk_copy_job_t* j = &w->jobs[i];
+        if (j->rows == 1u && j->src_count == 1u) {
+            memcpy(j->dst, j->srcs[0], j->src_row_bytes[0]);
+        } else {
+            /* Strictly sequential destination writes for full WC burst speed and zero page re-visits */
+            uint8_t* dst = j->dst;
+            const uint8_t* s0 = j->srcs[0];
+            const uint8_t* s1 = (j->src_count > 1u) ? j->srcs[1] : NULL;
+            const uint8_t* s2 = (j->src_count > 2u) ? j->srcs[2] : NULL;
+            size_t r0 = j->src_row_bytes[0];
+            size_t r1 = (j->src_count > 1u) ? j->src_row_bytes[1] : 0u;
+            size_t r2 = (j->src_count > 2u) ? j->src_row_bytes[2] : 0u;
+            for (size_t r = 0u; r < j->rows; ++r) {
+                memcpy(dst, s0, r0); dst += r0; s0 += r0;
+                if (s1) { memcpy(dst, s1, r1); dst += r1; s1 += r1; }
+                if (s2) { memcpy(dst, s2, r2); dst += r2; s2 += r2; }
+            }
+        }
+    }
 }
 
 void ct2vk_vk_weight_pool_finish_load(const ct2vk_vk_ctx_t* ctx, ct2vk_vk_weight_pool_t* pool) {
     if (!ctx || !pool) return;
+
+    if (pool->copy_job_count > 0u) {
+        uint32_t n = pool->copy_job_count;
+        size_t total_bytes = 0u;
+        for (uint32_t i = 0u; i < n; ++i) {
+            total_bytes += pool->copy_jobs[i].total_bytes;
+        }
+
+        uint32_t n_threads = pal_cpu_count();
+        if (n_threads > 10u) n_threads = 10u;
+        if (total_bytes < 4u * 1024u * 1024u || n < 2u) n_threads = 1u;
+        if (n_threads > n) n_threads = n;
+
+        copy_worker_ctx_t wctx[10];
+        pal_thread_t* threads[10];
+        memset(threads, 0, sizeof(threads));
+
+        size_t target = (total_bytes + n_threads - 1u) / n_threads;
+        uint32_t cur = 0u;
+        uint32_t active = 0u;
+        for (uint32_t ti = 0u; ti < n_threads && cur < n; ++ti) {
+            uint32_t start = cur;
+            size_t acc = 0u;
+            if (ti + 1u == n_threads) {
+                cur = n;
+            } else {
+                while (cur < n) {
+                    acc += pool->copy_jobs[cur].total_bytes;
+                    cur++;
+                    if (acc >= target) break;
+                }
+            }
+            wctx[active].jobs  = pool->copy_jobs;
+            wctx[active].start = start;
+            wctx[active].end   = cur;
+            if (active > 0u) {
+                threads[active] = pal_thread_create(weight_copy_worker, &wctx[active]);
+                if (!threads[active]) {
+                    weight_copy_worker(&wctx[active]);
+                }
+            }
+            active++;
+        }
+
+        if (active > 0u) {
+            weight_copy_worker(&wctx[0]);
+            for (uint32_t ti = 1u; ti < active; ++ti) {
+                if (threads[ti]) pal_thread_join(threads[ti]);
+            }
+        }
+
+        free(pool->copy_jobs);
+        pool->copy_jobs = NULL;
+        pool->copy_job_count = 0u;
+        pool->copy_job_cap = 0u;
+    }
+
     ct2vk_vk_buf_destroy(ctx, &pool->staging);
 }
 
 void ct2vk_vk_weight_pool_destroy(const ct2vk_vk_ctx_t* ctx, ct2vk_vk_weight_pool_t* pool) {
     if (!ctx || !pool) return;
+    free(pool->copy_jobs);
     ct2vk_vk_buf_destroy(ctx, &pool->staging);
     for (uint32_t i = 0; i < pool->slab_count; ++i) {
         ct2vk_vk_buf_destroy(ctx, &pool->slabs[i]);

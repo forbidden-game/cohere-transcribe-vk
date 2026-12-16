@@ -1,21 +1,29 @@
 #version 460 core
 #extension GL_KHR_shader_subgroup_arithmetic : require
 
-// Single-workgroup parallel GPU Argmax over vocab logits[N] -> Out[0] = best token ID.
-// Avoids reading back 64 KB logits to CPU on every decode step (only 4 bytes readback!).
+// Single-workgroup parallel GPU Argmax over vocab logits[N] -> GPU decode State buffer:
+//   State[0]            = current next_tok (consumed directly by next step's embed_f16)
+//   State[1]            = eos_flag (1 once eos_id emitted within this batch)
+//   State[2 + step_idx] = generated token ID for slot step_idx
+// Supports multi-token batched GPU decode (4-8 tokens per fence) with zero CPU sync!
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly  buffer BufL { float Logits[]; };
-layout(binding = 1, std430) writeonly buffer BufO { uint  OutId[]; };
+layout(binding = 0, std430) readonly buffer BufL { float Logits[]; };
+layout(binding = 1, std430) buffer          BufS { uint  State[]; };
 
 layout(push_constant) uniform PC {
     uint N;
+    uint step_idx;
+    uint eos_id;
+    uint reset_eos;
 };
 
 shared float s_val[256];
 shared uint  s_idx[256];
 
 void main() {
+    if (reset_eos == 0u && State[1] != 0u) return;
+
     uint tid = gl_LocalInvocationID.x;
 
     float best_v = -3.402823466e+38;
@@ -45,6 +53,17 @@ void main() {
     }
 
     if (tid == 0u) {
-        OutId[0] = s_idx[0];
+        uint tok = s_idx[0];
+        if (reset_eos != 0u) {
+            State[0] = tok;
+            State[1] = (tok == eos_id) ? 1u : 0u;
+            State[2u + step_idx] = tok;
+        } else if (State[1] == 0u) {
+            State[0] = tok;
+            State[2u + step_idx] = tok;
+            if (tok == eos_id) {
+                State[1] = 1u;
+            }
+        }
     }
 }

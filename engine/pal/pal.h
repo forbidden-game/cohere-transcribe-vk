@@ -12,7 +12,9 @@ typedef struct {
     void*          os_mapping;
 } pal_file_map_t;
 
-typedef struct pal_mutex pal_mutex_t;
+typedef struct pal_mutex  pal_mutex_t;
+typedef struct pal_thread pal_thread_t;
+typedef void (*pal_thread_fn)(void* arg);
 
 typedef intptr_t pal_socket_t;
 #define PAL_INVALID_SOCKET ((pal_socket_t)-1)
@@ -29,6 +31,11 @@ pal_mutex_t* pal_mutex_create(void);
 void         pal_mutex_destroy(pal_mutex_t* mtx);
 void         pal_mutex_lock(pal_mutex_t* mtx);
 void         pal_mutex_unlock(pal_mutex_t* mtx);
+
+/* Portable CPU count & lightweight worker threads (POSIX pthread / Win32 CreateThread). */
+uint32_t      pal_cpu_count(void);
+pal_thread_t* pal_thread_create(pal_thread_fn fn, void* arg);
+void          pal_thread_join(pal_thread_t* th);
 
 /* Cross-OS network & local IPC sockets (POSIX sockets / Win32 Winsock2). */
 int          pal_net_init(void);

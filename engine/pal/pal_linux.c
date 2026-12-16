@@ -23,6 +23,18 @@ struct pal_mutex {
     pthread_mutex_t handle;
 };
 
+struct pal_thread {
+    pthread_t     handle;
+    pal_thread_fn fn;
+    void*         arg;
+};
+
+static void* posix_thread_trampoline(void* p) {
+    struct pal_thread* th = (struct pal_thread*)p;
+    th->fn(th->arg);
+    return NULL;
+}
+
 static volatile sig_atomic_t* g_stop_flag = NULL;
 
 static void posix_stop_handler(int sig) {
@@ -89,6 +101,32 @@ void pal_mutex_lock(pal_mutex_t* mtx) {
 
 void pal_mutex_unlock(pal_mutex_t* mtx) {
     if (mtx) pthread_mutex_unlock(&mtx->handle);
+}
+
+uint32_t pal_cpu_count(void) {
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    if (n < 1) return 1u;
+    if (n > 64) return 64u;
+    return (uint32_t)n;
+}
+
+pal_thread_t* pal_thread_create(pal_thread_fn fn, void* arg) {
+    if (!fn) return NULL;
+    pal_thread_t* th = (pal_thread_t*)malloc(sizeof(*th));
+    if (!th) return NULL;
+    th->fn = fn;
+    th->arg = arg;
+    if (pthread_create(&th->handle, NULL, posix_thread_trampoline, th) != 0) {
+        free(th);
+        return NULL;
+    }
+    return th;
+}
+
+void pal_thread_join(pal_thread_t* th) {
+    if (!th) return;
+    pthread_join(th->handle, NULL);
+    free(th);
 }
 
 int pal_net_init(void) {

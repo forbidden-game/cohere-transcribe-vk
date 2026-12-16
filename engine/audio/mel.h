@@ -31,4 +31,13 @@ ct2vk_status_t ct2vk_mel_compute(const float* pcm,
                                  uint32_t* out_total_frames,
                                  uint32_t* out_valid_frames);
 
+/* Extended variant allowing caller to cap worker threads (0 = auto, 1 = single-threaded). */
+ct2vk_status_t ct2vk_mel_compute_ex(const float* pcm,
+                                    size_t n_samples,
+                                    const ct2vk_mel_cfg_t* cfg,
+                                    uint32_t max_threads,
+                                    float** out_mel,
+                                    uint32_t* out_total_frames,
+                                    uint32_t* out_valid_frames);
+
 #endif /* CT2VK_MEL_H */

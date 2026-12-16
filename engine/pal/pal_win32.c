@@ -10,6 +10,10 @@ struct pal_mutex {
     int reserved;
 };
 
+struct pal_thread {
+    int reserved;
+};
+
 int pal_mmap_readonly(const char* path, pal_file_map_t* out_map) {
     (void)path; (void)out_map;
     return -1; /* TODO(M5): CreateFileW + CreateFileMappingW + MapViewOfFile */
@@ -27,6 +31,19 @@ pal_mutex_t* pal_mutex_create(void) { return NULL; }
 void pal_mutex_destroy(pal_mutex_t* mtx) { (void)mtx; }
 void pal_mutex_lock(pal_mutex_t* mtx) { (void)mtx; }
 void pal_mutex_unlock(pal_mutex_t* mtx) { (void)mtx; }
+
+uint32_t pal_cpu_count(void) {
+    return 1u; /* TODO(M5): GetSystemInfo */
+}
+
+pal_thread_t* pal_thread_create(pal_thread_fn fn, void* arg) {
+    (void)fn; (void)arg;
+    return NULL; /* TODO(M5): CreateThread / _beginthreadex */
+}
+
+void pal_thread_join(pal_thread_t* th) {
+    (void)th; /* TODO(M5): WaitForSingleObject + CloseHandle */
+}
 
 int pal_net_init(void) { return -1; /* TODO(M5): WSAStartup */ }
 void pal_net_cleanup(void) { /* TODO(M5): WSACleanup */ }

@@ -42,7 +42,9 @@ set(ENGINE_SHADERS
     "${CMAKE_SOURCE_DIR}/engine/shaders/swiglu_f32.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/swiglu_quant_i8.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/head_norm_rope.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/head_norm_rope_f16.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/enc_attn.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/enc_attn_coopmat.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/glu.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/dw_conv1d_silu.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/embed_f16.comp"
@@ -50,6 +52,8 @@ set(ENGINE_SHADERS
     "${CMAKE_SOURCE_DIR}/engine/shaders/gemv_w8a8_dp4a.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/dec_kv_write.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/dec_attn.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/dec_attn_reduce.comp"
+    "${CMAKE_SOURCE_DIR}/engine/shaders/dec_attn_reduce_quant.comp"
     "${CMAKE_SOURCE_DIR}/engine/shaders/argmax_f32.comp"
 )
 

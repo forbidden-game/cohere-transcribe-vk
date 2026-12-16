@@ -29,11 +29,13 @@ typedef struct {
     ct2vk_gpu_tensor_t norm_ff1;
     ct2vk_gpu_tensor_t ff1_gate_w, ff1_gate_b;
     ct2vk_gpu_tensor_t ff1_up_w,   ff1_up_b;
+    ct2vk_gpu_tensor_t ff1_gu_w,   ff1_gu_b; /* Optional load-time fused [Gate;Up] (Q4_G32_N8) */
     ct2vk_gpu_tensor_t ff1_down_w, ff1_down_b;
 
     ct2vk_gpu_tensor_t norm_attn;
     ct2vk_gpu_tensor_t attn_q_norm, attn_k_norm;
     ct2vk_gpu_tensor_t attn_q_w, attn_k_w, attn_v_w;
+    ct2vk_gpu_tensor_t attn_qkv_w;           /* Optional load-time fused [Q;K;V] (Q4_G32_N8) */
     ct2vk_gpu_tensor_t attn_o_w, attn_o_b;
 
     ct2vk_gpu_tensor_t norm_conv;
@@ -44,6 +46,7 @@ typedef struct {
     ct2vk_gpu_tensor_t norm_ff2;
     ct2vk_gpu_tensor_t ff2_gate_w, ff2_gate_b;
     ct2vk_gpu_tensor_t ff2_up_w,   ff2_up_b;
+    ct2vk_gpu_tensor_t ff2_gu_w,   ff2_gu_b; /* Optional load-time fused [Gate;Up] (Q4_G32_N8) */
     ct2vk_gpu_tensor_t ff2_down_w, ff2_down_b;
 } ct2vk_enc_layer_weights_t;
 
@@ -58,7 +61,9 @@ typedef struct {
     ct2vk_vk_pipeline_t swiglu_f32;
     ct2vk_vk_pipeline_t swiglu_quant_i8;
     ct2vk_vk_pipeline_t head_norm_rope;
+    ct2vk_vk_pipeline_t head_norm_rope_f16;
     ct2vk_vk_pipeline_t enc_attn;
+    ct2vk_vk_pipeline_t enc_attn_coopmat;
     ct2vk_vk_pipeline_t glu;
     ct2vk_vk_pipeline_t dw_conv1d_silu;
 } ct2vk_enc_pipelines_t;
@@ -67,6 +72,7 @@ typedef struct {
     ct2vk_gpu_tensor_t sa_norm;
     ct2vk_gpu_tensor_t sa_q_norm, sa_k_norm;
     ct2vk_gpu_tensor_t sa_q_w, sa_k_w, sa_v_w, sa_o_w;
+    ct2vk_gpu_tensor_t sa_qkv_w; /* Optional load-time fused [Q;K;V] (Q4_G32_K8) */
 
     ct2vk_gpu_tensor_t ca_norm;
     ct2vk_gpu_tensor_t ca_q_norm, ca_k_norm;
@@ -74,6 +80,7 @@ typedef struct {
 
     ct2vk_gpu_tensor_t ffn_norm;
     ct2vk_gpu_tensor_t ffn_gate_w, ffn_up_w, ffn_down_w;
+    ct2vk_gpu_tensor_t ffn_gu_w; /* Optional load-time fused [Gate;Up] (Q4_G32_K8) */
 } ct2vk_dec_layer_weights_t;
 
 typedef struct {
@@ -82,6 +89,8 @@ typedef struct {
     ct2vk_vk_pipeline_t gemv_w8a8;
     ct2vk_vk_pipeline_t dec_kv_write;
     ct2vk_vk_pipeline_t dec_attn;
+    ct2vk_vk_pipeline_t dec_attn_reduce;
+    ct2vk_vk_pipeline_t dec_attn_reduce_quant;
     ct2vk_vk_pipeline_t argmax_f32;
     uint32_t            gemv_rows_per_wg;
 } ct2vk_dec_pipelines_t;
@@ -122,6 +131,7 @@ typedef struct {
     ct2vk_vk_slice_t s_a;      /* [max_T] F32 */
     ct2vk_vk_slice_t tmp_a;    /* [max_T, enc_d_ff] F32 */
     ct2vk_vk_slice_t tmp_b;    /* [max_T, enc_d_ff] F32 */
+    ct2vk_vk_slice_t tmp_ab;   /* [max_T, 2 * enc_d_ff] F32 (contiguous union of tmp_a + tmp_b!) */
     ct2vk_vk_slice_t tmp_c;    /* [max_T, enc_d_model] F32 */
     ct2vk_vk_slice_t tmp_d;    /* [max_T, enc_d_model] F32 */
     ct2vk_vk_slice_t tmp_e;    /* [max_T, enc_d_model] F32 */
@@ -132,10 +142,10 @@ typedef struct {
 
 typedef struct {
     /* Union region C: Decoder KV caches & single-token scratch (overlaps pre_a/Conformer scratch, never enc_out!) */
-    ct2vk_vk_slice_t cross_k;    /* [dec_n_layers, dec_n_heads, max_T, head_dim] F32 */
-    ct2vk_vk_slice_t cross_v;    /* [dec_n_layers, dec_n_heads, max_T, head_dim] F32 */
-    ct2vk_vk_slice_t self_k;     /* [dec_n_layers, dec_n_kv_heads, max_dec_pos, head_dim] F32 */
-    ct2vk_vk_slice_t self_v;     /* [dec_n_layers, dec_n_kv_heads, max_dec_pos, head_dim] F32 */
+    ct2vk_vk_slice_t cross_k;    /* [dec_n_layers, dec_n_heads, max_T, head_dim] F16 */
+    ct2vk_vk_slice_t cross_v;    /* [dec_n_layers, dec_n_heads, max_T, head_dim] F16 */
+    ct2vk_vk_slice_t self_k;     /* [dec_n_layers, dec_n_kv_heads, max_dec_pos, head_dim] F16 */
+    ct2vk_vk_slice_t self_v;     /* [dec_n_layers, dec_n_kv_heads, max_dec_pos, head_dim] F16 */
 
     /* Cross-KV precompute scratch */
     ct2vk_vk_slice_t enc_i8;     /* [max_T, dec_d_model] I8 */
@@ -146,12 +156,15 @@ typedef struct {
     ct2vk_vk_slice_t x;          /* [dec_d_model] F32 */
     ct2vk_vk_slice_t a_i8;       /* [dec_d_ff] I8 */
     ct2vk_vk_slice_t s_a;        /* [1] F32 */
-    ct2vk_vk_slice_t tmp_a;      /* [dec_d_ff] F32 */
+    ct2vk_vk_slice_t tmp_a;      /* [dec_d_ff] F32 (also holds fused QKV [2048]!) */
     ct2vk_vk_slice_t tmp_b;      /* [dec_d_ff] F32 */
+    ct2vk_vk_slice_t tmp_gu;     /* [2 * dec_d_ff] F32 (fused Gate+Up output) */
     ct2vk_vk_slice_t tmp_c;      /* [dec_d_model] F32 */
     ct2vk_vk_slice_t tmp_d;      /* [dec_d_model] F32 */
     ct2vk_vk_slice_t logits;     /* [vocab_size] F32 */
-    ct2vk_vk_slice_t argmax_id;  /* [1] U32 */
+    ct2vk_vk_slice_t argmax_id;  /* [32] U32 GPU decode state: [cur_tok, eos_flag, out_tok[0..29]] */
+    ct2vk_vk_slice_t attn_part_o;  /* [dec_n_heads, 8, head_dim] F32 (Split-K scratch) */
+    ct2vk_vk_slice_t attn_part_ml; /* [dec_n_heads, 8, 2] F32 (Split-K scratch) */
 
     uint32_t         max_dec_pos;
     VkDeviceSize     cross_layer_bytes;

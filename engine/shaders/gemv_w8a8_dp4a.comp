@@ -2,15 +2,18 @@
 #extension GL_EXT_integer_dot_product : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 
-// Production Decoder M=1 W8A8 Per-Channel DP4A Subgroup GEMV (used for LM Head [16384, 1024]).
-// Each lane loads uvec4 (16B = 16x int8) -> 4x DP4A per iteration!
+// Ultra-Fast Decoder M=1 W8A8 Per-Channel DP4A Subgroup GEMV (LM Head [16384, 1024]):
+//   - Zero SLM, zero barrier(): X_i8x16 (1 KiB) stays hot in L1 broadcast cache.
+//   - 2 output rows per subgroup x 2x K-unroll = 4 independent uvec4 weight loads in flight.
+// Dispatch: gx = ceil(N / (2 * num_subgroups_per_wg)), gy = 1, gz = 1; local_size_x = 128.
 layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly  buffer BufX  { uvec4 X_i8x16[]; }; // [K/16]
-layout(binding = 1, std430) readonly  buffer BufSX { float sX[]; };      // [1]
-layout(binding = 2, std430) readonly  buffer BufW  { uvec4 W_i8x16[]; }; // [N, K/16]
-layout(binding = 3, std430) readonly  buffer BufSW { float sW[]; };      // [N]
-layout(binding = 4, std430) writeonly buffer BufY  { float Y[]; };       // [N]
+layout(binding = 0, std430) readonly  buffer BufX     { uvec4 X_i8x16[]; }; // [K/16]
+layout(binding = 1, std430) readonly  buffer BufSX    { float sX[]; };      // [1]
+layout(binding = 2, std430) readonly  buffer BufW     { uvec4 W_i8x16[]; }; // [N, K/16]
+layout(binding = 3, std430) readonly  buffer BufSW    { float sW[]; };      // [N]
+layout(binding = 4, std430) writeonly buffer BufY     { float Y[]; };       // [N]
+layout(binding = 5, std430) readonly  buffer BufState { uint  State[]; };   // [1] = eos_flag
 
 layout(push_constant) uniform PC {
     uint N;
@@ -18,24 +21,67 @@ layout(push_constant) uniform PC {
 };
 
 void main() {
-    uint row = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
-    if (row >= N) return;
+    if (State[1] != 0u) return;
 
-    uint K16 = K >> 4u;
-    uint w_base = row * K16;
+    uint row0 = (gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID) << 1u;
+    if (row0 >= N) return;
+    uint row1 = row0 + 1u;
+    bool has1 = (row1 < N);
 
-    int acc = 0;
-    for (uint u = gl_SubgroupInvocationID; u < K16; u += gl_SubgroupSize) {
-        uvec4 w4 = W_i8x16[w_base + u];
-        uvec4 a4 = X_i8x16[u];
-        acc += dotPacked4x8EXT(int(a4.x), int(w4.x))
-             + dotPacked4x8EXT(int(a4.y), int(w4.y))
-             + dotPacked4x8EXT(int(a4.z), int(w4.z))
-             + dotPacked4x8EXT(int(a4.w), int(w4.w));
+    uint K16   = K >> 4u;
+    uint base0 = row0 * K16;
+    uint base1 = has1 ? (row1 * K16) : base0;
+    uint lane  = gl_SubgroupInvocationID;
+    uint sg_sz = gl_SubgroupSize;
+    uint step2 = sg_sz << 1u;
+
+    int acc0 = 0;
+    int acc1 = 0;
+    uint u = lane;
+    for (; u + sg_sz < K16; u += step2) {
+        uint u1 = u + sg_sz;
+        uvec4 w0_0 = W_i8x16[base0 + u];
+        uvec4 w0_1 = W_i8x16[base0 + u1];
+        uvec4 w1_0 = W_i8x16[base1 + u];
+        uvec4 w1_1 = W_i8x16[base1 + u1];
+        uvec4 a0   = X_i8x16[u];
+        uvec4 a1   = X_i8x16[u1];
+        acc0 += dotPacked4x8EXT(int(a0.x), int(w0_0.x))
+              + dotPacked4x8EXT(int(a0.y), int(w0_0.y))
+              + dotPacked4x8EXT(int(a0.z), int(w0_0.z))
+              + dotPacked4x8EXT(int(a0.w), int(w0_0.w))
+              + dotPacked4x8EXT(int(a1.x), int(w0_1.x))
+              + dotPacked4x8EXT(int(a1.y), int(w0_1.y))
+              + dotPacked4x8EXT(int(a1.z), int(w0_1.z))
+              + dotPacked4x8EXT(int(a1.w), int(w0_1.w));
+        acc1 += dotPacked4x8EXT(int(a0.x), int(w1_0.x))
+              + dotPacked4x8EXT(int(a0.y), int(w1_0.y))
+              + dotPacked4x8EXT(int(a0.z), int(w1_0.z))
+              + dotPacked4x8EXT(int(a0.w), int(w1_0.w))
+              + dotPacked4x8EXT(int(a1.x), int(w1_1.x))
+              + dotPacked4x8EXT(int(a1.y), int(w1_1.y))
+              + dotPacked4x8EXT(int(a1.z), int(w1_1.z))
+              + dotPacked4x8EXT(int(a1.w), int(w1_1.w));
+    }
+    if (u < K16) {
+        uvec4 w0 = W_i8x16[base0 + u];
+        uvec4 w1 = W_i8x16[base1 + u];
+        uvec4 a0 = X_i8x16[u];
+        acc0 += dotPacked4x8EXT(int(a0.x), int(w0.x))
+              + dotPacked4x8EXT(int(a0.y), int(w0.y))
+              + dotPacked4x8EXT(int(a0.z), int(w0.z))
+              + dotPacked4x8EXT(int(a0.w), int(w0.w));
+        acc1 += dotPacked4x8EXT(int(a0.x), int(w1.x))
+              + dotPacked4x8EXT(int(a0.y), int(w1.y))
+              + dotPacked4x8EXT(int(a0.z), int(w1.z))
+              + dotPacked4x8EXT(int(a0.w), int(w1.w));
     }
 
-    int sum = subgroupAdd(acc);
+    int sum0 = subgroupAdd(acc0);
+    int sum1 = subgroupAdd(acc1);
     if (subgroupElect()) {
-        Y[row] = float(sum) * sX[0] * sW[row];
+        float sx = sX[0];
+        Y[row0] = float(sum0) * sx * sW[row0];
+        if (has1) Y[row1] = float(sum1) * sx * sW[row1];
     }
 }

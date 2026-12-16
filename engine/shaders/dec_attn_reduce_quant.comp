@@ -1,0 +1,89 @@
+#version 460 core
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Fused Flash-Decoding Split-K Reduction + Dynamic Per-Token INT8 Quantization:
+//   Merges `num_splits` partial attention outputs across ALL H_q heads (H_q * D <= 1024),
+//   finds global absmax across the full token vector, and writes packed uint32 (4x int8) + sQ[0]!
+//   Eliminates the separate quant_f32_i8 dispatch + global pipeline barrier after every split attention!
+// Dispatch: gx = 1, gy = 1, gz = 1; local_size_x = 256 (4 dims per thread -> 1024 dims total!).
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufPO    { float PartO[]; };  // [H_q, num_splits, D]
+layout(binding = 1, std430) readonly  buffer BufPML   { float PartML[]; }; // [H_q, num_splits, 2]
+layout(binding = 2, std430) readonly  buffer BufState { uint  State[]; };  // [1] = eos_flag
+layout(binding = 3, std430) writeonly buffer BufQ     { uint  Q_u32[]; };  // [H_q * D / 4]
+layout(binding = 4, std430) writeonly buffer BufSQ    { float sQ[]; };     // [1]
+
+layout(push_constant) uniform PC {
+    uint H_q;
+    uint D;
+    uint num_splits;
+};
+
+shared float s_red[32];
+shared float s_scale;
+
+void main() {
+    if (State[1] != 0u) return;
+
+    uint tid  = gl_LocalInvocationID.x;
+    uint D4   = D >> 2u;       // 32 for D=128
+    uint tot4 = H_q * D4;      // 256 for H_q=8, D=128 (exact 1 vec4 per thread!)
+
+    vec4 out_v = vec4(0.0);
+    float local_max = 0.0;
+
+    if (tid < tot4) {
+        uint h  = tid / D4;
+        uint d0 = (tid - h * D4) << 2u;
+        uint base_slot = h * num_splits;
+
+        float gmax = -3.402823466e+38;
+        for (uint s = 0u; s < num_splits; ++s) {
+            float ls = PartML[(base_slot + s) * 2u + 1u];
+            if (ls > 0.0) {
+                gmax = max(gmax, PartML[(base_slot + s) * 2u + 0u]);
+            }
+        }
+
+        float tot_l = 0.0;
+        vec4 acc_o = vec4(0.0);
+        for (uint s = 0u; s < num_splits; ++s) {
+            uint slot = base_slot + s;
+            float ls = PartML[slot * 2u + 1u];
+            if (ls > 0.0) {
+                float ms = PartML[slot * 2u + 0u];
+                float w = exp(ms - gmax);
+                tot_l += ls * w;
+                uint po_idx = slot * D + d0;
+                acc_o += vec4(PartO[po_idx + 0u], PartO[po_idx + 1u], PartO[po_idx + 2u], PartO[po_idx + 3u]) * w;
+            }
+        }
+
+        out_v = (tot_l > 0.0) ? (acc_o / tot_l) : vec4(0.0);
+        vec4 av = abs(out_v);
+        local_max = max(max(av.x, av.y), max(av.z, av.w));
+    }
+
+    float sg_max = subgroupMax(local_max);
+    if (subgroupElect()) s_red[gl_SubgroupID] = sg_max;
+    barrier();
+
+    if (tid == 0u) {
+        float rmax = 0.0;
+        for (uint s = 0u; s < gl_NumSubgroups; ++s) rmax = max(rmax, s_red[s]);
+        float sc = (rmax > 1e-8) ? (rmax / 127.0) : (1e-8 / 127.0);
+        s_scale = sc;
+        sQ[0] = sc;
+    }
+    barrier();
+
+    if (tid < tot4) {
+        float inv_sc = 1.0 / s_scale;
+        ivec4 q = ivec4(clamp(round(out_v * inv_sc), vec4(-127.0), vec4(127.0)));
+        Q_u32[tid] = (uint(q.x) & 0xFFu)
+                   | ((uint(q.y) & 0xFFu) << 8u)
+                   | ((uint(q.z) & 0xFFu) << 16u)
+                   | ((uint(q.w) & 0xFFu) << 24u);
+    }
+}

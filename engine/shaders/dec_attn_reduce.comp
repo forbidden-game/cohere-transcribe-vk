@@ -1,0 +1,46 @@
+#version 460 core
+
+// Flash-Decoding Split-K Reduction Kernel:
+//   Merges `num_splits` partial attention outputs (PartO, PartML) into Out[H_q, D].
+// Dispatch: gx = H_q, gy = 1, gz = 1; local_size_x = 128 (1 thread per D <= 128).
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0, std430) readonly  buffer BufPO  { float PartO[]; };  // [H_q, num_splits, D]
+layout(binding = 1, std430) readonly  buffer BufPML { float PartML[]; }; // [H_q, num_splits, 2]
+layout(binding = 2, std430) writeonly buffer BufO   { float Out[]; };    // [H_q, D]
+
+layout(push_constant) uniform PC {
+    uint H_q;
+    uint D;
+    uint num_splits;
+};
+
+void main() {
+    uint h   = gl_WorkGroupID.x;
+    uint tid = gl_LocalInvocationID.x;
+    if (h >= H_q || tid >= D) return;
+
+    uint base_slot = h * num_splits;
+    float gmax = -3.402823466e+38;
+    for (uint s = 0u; s < num_splits; ++s) {
+        float ls = PartML[(base_slot + s) * 2u + 1u];
+        if (ls > 0.0) {
+            gmax = max(gmax, PartML[(base_slot + s) * 2u + 0u]);
+        }
+    }
+
+    float tot_l = 0.0;
+    float acc_o = 0.0;
+    for (uint s = 0u; s < num_splits; ++s) {
+        uint slot = base_slot + s;
+        float ls = PartML[slot * 2u + 1u];
+        if (ls > 0.0) {
+            float ms = PartML[slot * 2u + 0u];
+            float w = exp(ms - gmax);
+            tot_l += ls * w;
+            acc_o += PartO[slot * D + tid] * w;
+        }
+    }
+
+    Out[h * D + tid] = (tot_l > 0.0) ? (acc_o / tot_l) : 0.0;
+}

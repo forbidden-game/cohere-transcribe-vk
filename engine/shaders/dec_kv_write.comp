@@ -1,15 +1,15 @@
 #version 460 core
 #extension GL_KHR_shader_subgroup_arithmetic : require
 
-// Single-token (M=1) Per-Head RMSNorm + NeoX RoPE + KV-cache scatter at slot `pos`:
-//   Reads  X[H * D] (flat single token)
-//   Writes Cache[(h * max_pos + pos) * D + d]
-// Dispatch: gx = H, gy = 1, gz = 1; WG = 128 threads (D <= 128; Cohere Decoder D = 128).
+// Single-token (M=1) Per-Head RMSNorm + NeoX RoPE + FP16 KV-cache scatter at slot `pos`:
+//   Reads  X[H * D] (flat single token F32)
+//   Writes Cache[(h * max_pos + pos) * (D/2) + d2] as packed uint (f16x2)
+// Dispatch: gx = H, gy = 1, gz = 1; WG = 128 threads (D even, D <= 128; Cohere Decoder D = 128).
 layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
 
 layout(binding = 0, std430) readonly  buffer BufX { float X[]; };
-layout(binding = 1, std430) readonly  buffer BufW { float W[]; };     // [D] (dummy if apply_norm==0)
-layout(binding = 2, std430) writeonly buffer BufC { float Cache[]; }; // [H, max_pos, D]
+layout(binding = 1, std430) readonly  buffer BufW { float W[]; };       // [D] (dummy if apply_norm==0)
+layout(binding = 2, std430) writeonly buffer BufC { uint  Cache_f16x2[]; }; // [H, max_pos, D/2]
 
 layout(push_constant) uniform PC {
     uint  H;
@@ -52,20 +52,23 @@ void main() {
     if (tid < D) s_vec[tid] = v;
     barrier();
 
-    uint dst_base = (h * max_pos + pos) * D;
+    uint half_d = D >> 1u;
     if (apply_rope != 0u) {
-        uint half_d = D >> 1u;
         if (tid < half_d) {
             float x1 = s_vec[tid];
             float x2 = s_vec[tid + half_d];
-            float inv_freq = pow(rope_theta, -2.0 * float(tid) / float(D));
+            float inv_freq = exp2((-2.0 * float(tid) / float(D)) * log2(rope_theta));
             float ang = float(pos) * inv_freq;
             float c = cos(ang);
             float s = sin(ang);
-            Cache[dst_base + tid]          = x1 * c - x2 * s;
-            Cache[dst_base + tid + half_d] = x2 * c + x1 * s;
+            s_vec[tid]          = x1 * c - x2 * s;
+            s_vec[tid + half_d] = x2 * c + x1 * s;
         }
-    } else if (tid < D) {
-        Cache[dst_base + tid] = s_vec[tid];
+        barrier();
+    }
+
+    if (tid < half_d) {
+        uint dst_base = (h * max_pos + pos) * half_d;
+        Cache_f16x2[dst_base + tid] = packHalf2x16(vec2(s_vec[tid * 2u], s_vec[tid * 2u + 1u]));
     }
 }

@@ -1,174 +1,189 @@
 #version 460 core
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_integer_dot_product : require
+#extension GL_EXT_control_flow_attributes : require
 
-// Production Pure Vulkan 1.3 W4A8 G32 DP4A GEMM (0:0 spills, 3.8-4.04 TOPS on Arc 140T).
-// Supports fused bias add and fused scaled residual add in the epilogue (zero K-loop overhead).
-// Tile: BM=32, BN=64, BK=32; WG=128 threads (16 in N x 8 in M), 4x4 FP32 accumulators/thread.
-layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+// High-Throughput Pure Vulkan 1.3 W4A8_G32 DP4A GEMM v2 (0:0 spills, top-down scheduled):
+//   Tile: BM=64, BN=64, BK=32; WG=256 threads (16 in N x 16 in M), 4x4 FP32 accumulators/thread.
+//   - Vectorized 128-bit uvec4 global A loads and uvec4 SLM reads/writes (4x fewer SLM sends!).
+//   - All 256 threads active during load: 0..63 lo4 W, 64..127 hi4 W, 128..255 A_u4 + sW.
+//   - Double-buffered SLM (8.75 KiB total) -> ONLY 1 barrier() per BK=32 iteration!
+//   - BM=64 halves DRAM weight reads vs BM=32 (single M-tile for short audio T <= 64!).
+//   - Supports fused bias add and fused scaled residual add in epilogue.
+// Dispatch: gx = ceil(N / 64), gy = ceil(M / 64), gz = 1.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly buffer BufA    { uint A_u32[]; };     // [M, K/4]
-layout(binding = 1, std430) readonly buffer BufSA   { float sA[]; };       // [M]
-layout(binding = 2, std430) readonly buffer BufW    { uint W_packed[]; };  // [K, N/8] SWAR-interleaved
-layout(binding = 3, std430) readonly buffer BufSW   { float16_t sW[]; };   // [K/32, N]
-layout(binding = 4, std430) readonly buffer BufBias { float Bias[]; };     // [N] (dummy if has_bias==0)
-layout(binding = 5, std430) buffer          BufC    { float C[]; };        // [M, N]
+layout(binding = 0, std430) readonly buffer BufA    { uvec4     A_u4[]; };      // [M, K/16]
+layout(binding = 1, std430) readonly buffer BufSA   { float     sA[]; };        // [M]
+layout(binding = 2, std430) readonly buffer BufW    { uint      W_packed[]; };  // [K, N/8] SWAR
+layout(binding = 3, std430) readonly buffer BufSW   { float16_t sW[]; };        // [K/32, N]
+layout(binding = 4, std430) readonly buffer BufBias { float     Bias[]; };      // [N]
+layout(binding = 5, std430) buffer          BufC    { float     C[]; };         // [M, N]
 
 layout(push_constant) uniform PC {
     uint  M;
     uint  N;
     uint  K;
     uint  has_bias;
-    float res_scale; // 0.0 -> overwrite C; != 0.0 -> C += res_scale * val
+    float res_scale;
 };
 
-const uint BM = 32u;
+const uint BM = 64u;
 const uint BN = 64u;
 const uint BK = 32u;
-const uint B_STRIDE = 68u;
+const uint B_STRIDE_U4 = 17u;
 
-shared uint  shA[BM * 8u];
-shared uint  shB_k4[8u * B_STRIDE];
-shared float shSW[BN];
+shared uvec4 shA[2][BM * 2u];            // 4.00 KiB
+shared uvec4 shB[2][8u * B_STRIDE_U4];   // 4.25 KiB
+shared float shSW[2][BN];                // 0.50 KiB (Total = 8.75 KiB)
 
-void transpose4x4_i8(uint r0, uint r1, uint r2, uint r3,
-                     out uint c0, out uint c1, out uint c2, out uint c3) {
-    c0 = (r0 & 0x000000FFu)
-       | ((r1 & 0x000000FFu) << 8u)
-       | ((r2 & 0x000000FFu) << 16u)
-       | ((r3 & 0x000000FFu) << 24u);
-    c1 = ((r0 >> 8u) & 0x000000FFu)
-       | ((r1 & 0x0000FF00u))
-       | ((r2 & 0x0000FF00u) << 8u)
-       | ((r3 & 0x0000FF00u) << 16u);
-    c2 = ((r0 >> 16u) & 0x000000FFu)
-       | ((r1 >> 8u) & 0x0000FF00u)
-       | ((r2 & 0x00FF0000u))
-       | ((r3 & 0x00FF0000u) << 8u);
-    c3 = ((r0 >> 24u) & 0x000000FFu)
-       | ((r1 >> 16u) & 0x0000FF00u)
-       | ((r2 >> 8u) & 0x00FF0000u)
-       | ((r3 & 0xFF000000u));
+uvec4 transpose4x4_i8(uint r0, uint r1, uint r2, uint r3) {
+    uint c0 = (r0 & 0x000000FFu)
+            | ((r1 & 0x000000FFu) << 8u)
+            | ((r2 & 0x000000FFu) << 16u)
+            | ((r3 & 0x000000FFu) << 24u);
+    uint c1 = ((r0 >> 8u) & 0x000000FFu)
+            | ((r1 & 0x0000FF00u))
+            | ((r2 & 0x0000FF00u) << 8u)
+            | ((r3 & 0x0000FF00u) << 16u);
+    uint c2 = ((r0 >> 16u) & 0x000000FFu)
+            | ((r1 >> 8u) & 0x0000FF00u)
+            | ((r2 & 0x00FF0000u))
+            | ((r3 & 0x00FF0000u) << 8u);
+    uint c3 = ((r0 >> 24u) & 0x000000FFu)
+            | ((r1 >> 16u) & 0x0000FF00u)
+            | ((r2 >> 8u) & 0x00FF0000u)
+            | ((r3 & 0xFF000000u));
+    return uvec4(c0, c1, c2, c3);
+}
+
+void load_tile(uint buf, uint kb, uint tile_m, uint tile_n, uint tid) {
+    if (tid < 128u) {
+        uint is_hi = tid >> 6u;
+        uint wtid  = tid & 63u;
+        uint k4    = wtid >> 3u;
+        uint n8    = wtid & 7u;
+        uint N8    = N >> 3u;
+        uint col8  = (tile_n >> 3u) + n8;
+        uint rk0   = kb + (k4 << 2u);
+        bool in_n  = (col8 < N8);
+
+        uint p0 = in_n ? W_packed[(rk0 + 0u) * N8 + col8] : 0x88888888u;
+        uint p1 = in_n ? W_packed[(rk0 + 1u) * N8 + col8] : 0x88888888u;
+        uint p2 = in_n ? W_packed[(rk0 + 2u) * N8 + col8] : 0x88888888u;
+        uint p3 = in_n ? W_packed[(rk0 + 3u) * N8 + col8] : 0x88888888u;
+
+        uint sh = is_hi << 2u;
+        uint q0 = (((p0 >> sh) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+        uint q1 = (((p1 >> sh) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+        uint q2 = (((p2 >> sh) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+        uint q3 = (((p3 >> sh) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
+
+        shB[buf][k4 * B_STRIDE_U4 + (n8 << 1u) + is_hi] = transpose4x4_i8(q0, q1, q2, q3);
+    } else {
+        uint atid = tid - 128u;
+        uint r    = atid >> 1u;
+        uint c16  = atid & 1u;
+        uint gr   = tile_m + r;
+        shA[buf][atid] = (gr < M) ? A_u4[gr * (K >> 4u) + (kb >> 4u) + c16] : uvec4(0u);
+
+        if (atid < BN) {
+            uint gn = tile_n + atid;
+            shSW[buf][atid] = (gn < N) ? float(sW[(kb >> 5u) * N + gn]) : 0.0;
+        }
+    }
 }
 
 void main() {
     uint tile_m = gl_WorkGroupID.y * BM;
     uint tile_n = gl_WorkGroupID.x * BN;
-    uint tid = gl_LocalInvocationID.x;
+    uint tid    = gl_LocalInvocationID.x;
 
     uint tx = tid & 15u;
     uint ty = tid >> 4u;
     uint m0 = ty * 4u;
     uint n0 = tx * 4u;
 
-    uint K4  = K >> 2u;
-    uint N8  = N >> 3u;
-    uint tn8 = tile_n >> 3u;
-
     float acc[4][4];
     for (uint r = 0u; r < 4u; ++r) {
-        for (uint c = 0u; c < 4u; ++c) {
-            acc[r][c] = 0.0;
-        }
+        acc[r][0] = 0.0; acc[r][1] = 0.0; acc[r][2] = 0.0; acc[r][3] = 0.0;
     }
 
-    for (uint kb = 0u; kb < K; kb += BK) {
-        uint kb4 = kb >> 2u;
-        uint g   = kb >> 5u;
+    uint buf = 0u;
+    load_tile(0u, 0u, tile_m, tile_n, tid);
+    barrier();
 
-        for (uint idx = tid; idx < 256u; idx += 128u) {
-            uint r  = idx >> 3u;
-            uint c4 = idx & 7u;
-            uint gr = tile_m + r;
-            shA[idx] = (gr < M) ? A_u32[gr * K4 + kb4 + c4] : 0u;
-        }
-
-        if (tid < 64u) {
-            uint k4  = tid >> 3u;
-            uint n8  = tid & 7u;
-            uint rk0 = kb + (k4 << 2u);
-            uint col8 = tn8 + n8;
-            bool in_n = (col8 < N8);
-            uint p0 = in_n ? W_packed[(rk0 + 0u) * N8 + col8] : 0x88888888u;
-            uint p1 = in_n ? W_packed[(rk0 + 1u) * N8 + col8] : 0x88888888u;
-            uint p2 = in_n ? W_packed[(rk0 + 2u) * N8 + col8] : 0x88888888u;
-            uint p3 = in_n ? W_packed[(rk0 + 3u) * N8 + col8] : 0x88888888u;
-
-            uint l0 = ((p0 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-            uint l1 = ((p1 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-            uint l2 = ((p2 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-            uint l3 = ((p3 & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-
-            uint h0 = (((p0 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-            uint h1 = (((p1 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-            uint h2 = (((p2 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-            uint h3 = (((p3 >> 4u) & 0x0F0F0F0Fu) + 0x78787878u) ^ 0x80808080u;
-
-            uint c0, c1, c2, c3, c4, c5, c6, c7;
-            transpose4x4_i8(l0, l1, l2, l3, c0, c1, c2, c3);
-            transpose4x4_i8(h0, h1, h2, h3, c4, c5, c6, c7);
-
-            uint dst = k4 * B_STRIDE + (n8 << 3u);
-            shB_k4[dst + 0u] = c0; shB_k4[dst + 1u] = c1;
-            shB_k4[dst + 2u] = c2; shB_k4[dst + 3u] = c3;
-            shB_k4[dst + 4u] = c4; shB_k4[dst + 5u] = c5;
-            shB_k4[dst + 6u] = c6; shB_k4[dst + 7u] = c7;
-        } else {
-            uint c = tid - 64u;
-            uint gn = tile_n + c;
-            shSW[c] = (gn < N) ? float(sW[g * N + gn]) : 0.0;
-        }
-        barrier();
+    [[dont_unroll]] for (uint kb = 0u; kb < K; kb += BK) {
+        uint next_kb  = kb + BK;
+        uint next_buf = buf ^ 1u;
 
         int tmp[4][4];
         for (uint r = 0u; r < 4u; ++r) {
-            for (uint c = 0u; c < 4u; ++c) tmp[r][c] = 0;
+            tmp[r][0] = 0; tmp[r][1] = 0; tmp[r][2] = 0; tmp[r][3] = 0;
         }
 
-        for (uint k4 = 0u; k4 < 8u; ++k4) {
-            int a0 = int(shA[(m0 + 0u) * 8u + k4]);
-            int a1 = int(shA[(m0 + 1u) * 8u + k4]);
-            int a2 = int(shA[(m0 + 2u) * 8u + k4]);
-            int a3 = int(shA[(m0 + 3u) * 8u + k4]);
+        for (uint k16 = 0u; k16 < 2u; ++k16) {
+            uvec4 a0 = shA[buf][(m0 + 0u) * 2u + k16];
+            uvec4 a1 = shA[buf][(m0 + 1u) * 2u + k16];
+            uvec4 a2 = shA[buf][(m0 + 2u) * 2u + k16];
+            uvec4 a3 = shA[buf][(m0 + 3u) * 2u + k16];
 
-            uint b_off = k4 * B_STRIDE + n0;
-            int b0 = int(shB_k4[b_off + 0u]);
-            int b1 = int(shB_k4[b_off + 1u]);
-            int b2 = int(shB_k4[b_off + 2u]);
-            int b3 = int(shB_k4[b_off + 3u]);
+            uint b_base = (k16 << 2u) * B_STRIDE_U4 + tx;
 
-            tmp[0][0] += dotPacked4x8EXT(a0, b0);
-            tmp[0][1] += dotPacked4x8EXT(a0, b1);
-            tmp[0][2] += dotPacked4x8EXT(a0, b2);
-            tmp[0][3] += dotPacked4x8EXT(a0, b3);
-
-            tmp[1][0] += dotPacked4x8EXT(a1, b0);
-            tmp[1][1] += dotPacked4x8EXT(a1, b1);
-            tmp[1][2] += dotPacked4x8EXT(a1, b2);
-            tmp[1][3] += dotPacked4x8EXT(a1, b3);
-
-            tmp[2][0] += dotPacked4x8EXT(a2, b0);
-            tmp[2][1] += dotPacked4x8EXT(a2, b1);
-            tmp[2][2] += dotPacked4x8EXT(a2, b2);
-            tmp[2][3] += dotPacked4x8EXT(a2, b3);
-
-            tmp[3][0] += dotPacked4x8EXT(a3, b0);
-            tmp[3][1] += dotPacked4x8EXT(a3, b1);
-            tmp[3][2] += dotPacked4x8EXT(a3, b2);
-            tmp[3][3] += dotPacked4x8EXT(a3, b3);
+            {
+                uvec4 b = shB[buf][b_base + 0u * B_STRIDE_U4];
+                int bx = int(b.x), by = int(b.y), bz = int(b.z), bw = int(b.w);
+                int v0 = int(a0.x), v1 = int(a1.x), v2 = int(a2.x), v3 = int(a3.x);
+                tmp[0][0] += dotPacked4x8EXT(v0, bx); tmp[0][1] += dotPacked4x8EXT(v0, by); tmp[0][2] += dotPacked4x8EXT(v0, bz); tmp[0][3] += dotPacked4x8EXT(v0, bw);
+                tmp[1][0] += dotPacked4x8EXT(v1, bx); tmp[1][1] += dotPacked4x8EXT(v1, by); tmp[1][2] += dotPacked4x8EXT(v1, bz); tmp[1][3] += dotPacked4x8EXT(v1, bw);
+                tmp[2][0] += dotPacked4x8EXT(v2, bx); tmp[2][1] += dotPacked4x8EXT(v2, by); tmp[2][2] += dotPacked4x8EXT(v2, bz); tmp[2][3] += dotPacked4x8EXT(v2, bw);
+                tmp[3][0] += dotPacked4x8EXT(v3, bx); tmp[3][1] += dotPacked4x8EXT(v3, by); tmp[3][2] += dotPacked4x8EXT(v3, bz); tmp[3][3] += dotPacked4x8EXT(v3, bw);
+            }
+            {
+                uvec4 b = shB[buf][b_base + 1u * B_STRIDE_U4];
+                int bx = int(b.x), by = int(b.y), bz = int(b.z), bw = int(b.w);
+                int v0 = int(a0.y), v1 = int(a1.y), v2 = int(a2.y), v3 = int(a3.y);
+                tmp[0][0] += dotPacked4x8EXT(v0, bx); tmp[0][1] += dotPacked4x8EXT(v0, by); tmp[0][2] += dotPacked4x8EXT(v0, bz); tmp[0][3] += dotPacked4x8EXT(v0, bw);
+                tmp[1][0] += dotPacked4x8EXT(v1, bx); tmp[1][1] += dotPacked4x8EXT(v1, by); tmp[1][2] += dotPacked4x8EXT(v1, bz); tmp[1][3] += dotPacked4x8EXT(v1, bw);
+                tmp[2][0] += dotPacked4x8EXT(v2, bx); tmp[2][1] += dotPacked4x8EXT(v2, by); tmp[2][2] += dotPacked4x8EXT(v2, bz); tmp[2][3] += dotPacked4x8EXT(v2, bw);
+                tmp[3][0] += dotPacked4x8EXT(v3, bx); tmp[3][1] += dotPacked4x8EXT(v3, by); tmp[3][2] += dotPacked4x8EXT(v3, bz); tmp[3][3] += dotPacked4x8EXT(v3, bw);
+            }
+            {
+                uvec4 b = shB[buf][b_base + 2u * B_STRIDE_U4];
+                int bx = int(b.x), by = int(b.y), bz = int(b.z), bw = int(b.w);
+                int v0 = int(a0.z), v1 = int(a1.z), v2 = int(a2.z), v3 = int(a3.z);
+                tmp[0][0] += dotPacked4x8EXT(v0, bx); tmp[0][1] += dotPacked4x8EXT(v0, by); tmp[0][2] += dotPacked4x8EXT(v0, bz); tmp[0][3] += dotPacked4x8EXT(v0, bw);
+                tmp[1][0] += dotPacked4x8EXT(v1, bx); tmp[1][1] += dotPacked4x8EXT(v1, by); tmp[1][2] += dotPacked4x8EXT(v1, bz); tmp[1][3] += dotPacked4x8EXT(v1, bw);
+                tmp[2][0] += dotPacked4x8EXT(v2, bx); tmp[2][1] += dotPacked4x8EXT(v2, by); tmp[2][2] += dotPacked4x8EXT(v2, bz); tmp[2][3] += dotPacked4x8EXT(v2, bw);
+                tmp[3][0] += dotPacked4x8EXT(v3, bx); tmp[3][1] += dotPacked4x8EXT(v3, by); tmp[3][2] += dotPacked4x8EXT(v3, bz); tmp[3][3] += dotPacked4x8EXT(v3, bw);
+            }
+            {
+                uvec4 b = shB[buf][b_base + 3u * B_STRIDE_U4];
+                int bx = int(b.x), by = int(b.y), bz = int(b.z), bw = int(b.w);
+                int v0 = int(a0.w), v1 = int(a1.w), v2 = int(a2.w), v3 = int(a3.w);
+                tmp[0][0] += dotPacked4x8EXT(v0, bx); tmp[0][1] += dotPacked4x8EXT(v0, by); tmp[0][2] += dotPacked4x8EXT(v0, bz); tmp[0][3] += dotPacked4x8EXT(v0, bw);
+                tmp[1][0] += dotPacked4x8EXT(v1, bx); tmp[1][1] += dotPacked4x8EXT(v1, by); tmp[1][2] += dotPacked4x8EXT(v1, bz); tmp[1][3] += dotPacked4x8EXT(v1, bw);
+                tmp[2][0] += dotPacked4x8EXT(v2, bx); tmp[2][1] += dotPacked4x8EXT(v2, by); tmp[2][2] += dotPacked4x8EXT(v2, bz); tmp[2][3] += dotPacked4x8EXT(v2, bw);
+                tmp[3][0] += dotPacked4x8EXT(v3, bx); tmp[3][1] += dotPacked4x8EXT(v3, by); tmp[3][2] += dotPacked4x8EXT(v3, bz); tmp[3][3] += dotPacked4x8EXT(v3, bw);
+            }
         }
 
-        float sw0 = shSW[n0 + 0u];
-        float sw1 = shSW[n0 + 1u];
-        float sw2 = shSW[n0 + 2u];
-        float sw3 = shSW[n0 + 3u];
+        float sw0 = shSW[buf][n0 + 0u];
+        float sw1 = shSW[buf][n0 + 1u];
+        float sw2 = shSW[buf][n0 + 2u];
+        float sw3 = shSW[buf][n0 + 3u];
         for (uint r = 0u; r < 4u; ++r) {
             acc[r][0] += float(tmp[r][0]) * sw0;
             acc[r][1] += float(tmp[r][1]) * sw1;
             acc[r][2] += float(tmp[r][2]) * sw2;
             acc[r][3] += float(tmp[r][3]) * sw3;
         }
+
+        if (next_kb < K) {
+            load_tile(next_buf, next_kb, tile_m, tile_n, tid);
+        }
         barrier();
+        buf = next_buf;
     }
 
     float bvec[4];

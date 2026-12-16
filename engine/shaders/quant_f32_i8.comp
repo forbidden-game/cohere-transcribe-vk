@@ -1,13 +1,14 @@
 #version 460 core
-#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
 
-// Dynamic Per-Token Symmetric INT8 Quantization from F32: X[M, D] -> Q[M, D], sQ[M].
+// Single-Pass Register-Cached Vectorized Dynamic Per-Token INT8 Quantization:
+//   Reads X ONCE via vec4 (128-bit) into registers, writes packed uint32 (4x int8).
+// Dispatch: gx = M, gy = 1, gz = 1; local_size_x = 256.
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
-layout(binding = 0, std430) readonly  buffer BufX  { float  X[]; };
-layout(binding = 1, std430) writeonly buffer BufQ  { int8_t Q[]; };
-layout(binding = 2, std430) writeonly buffer BufSQ { float  sQ[]; };
+layout(binding = 0, std430) readonly  buffer BufX  { vec4  X4[]; };    // [M, D/4]
+layout(binding = 1, std430) writeonly buffer BufQ  { uint  Q_u32[]; }; // [M, D/4]
+layout(binding = 2, std430) writeonly buffer BufSQ { float sQ[]; };    // [M]
 
 layout(push_constant) uniform PC {
     uint M;
@@ -16,16 +17,40 @@ layout(push_constant) uniform PC {
 
 shared float s_max[32];
 
+uint pack_i8x4(vec4 v, float inv_sc) {
+    ivec4 q = ivec4(clamp(round(v * inv_sc), vec4(-127.0), vec4(127.0)));
+    return (uint(q.x) & 0xFFu)
+         | ((uint(q.y) & 0xFFu) << 8u)
+         | ((uint(q.z) & 0xFFu) << 16u)
+         | ((uint(q.w) & 0xFFu) << 24u);
+}
+
 void main() {
     uint row = gl_WorkGroupID.x;
     if (row >= M) return;
     uint tid = gl_LocalInvocationID.x;
-    uint base = row * D;
+    uint D4 = D >> 2u;
+    uint base4 = row * D4;
 
+    vec4 x_reg[4];
     float local_max = 0.0;
-    for (uint i = tid; i < D; i += 256u) {
-        local_max = max(local_max, abs(X[base + i]));
+    if (D4 <= 1024u) {
+        for (uint it = 0u; it < 4u; ++it) {
+            uint i4 = tid + it * 256u;
+            if (i4 < D4) {
+                vec4 x = X4[base4 + i4];
+                x_reg[it] = x;
+                vec4 ax = abs(x);
+                local_max = max(local_max, max(max(ax.x, ax.y), max(ax.z, ax.w)));
+            }
+        }
+    } else {
+        for (uint i4 = tid; i4 < D4; i4 += 256u) {
+            vec4 ax = abs(X4[base4 + i4]);
+            local_max = max(local_max, max(max(ax.x, ax.y), max(ax.z, ax.w)));
+        }
     }
+
     float sg_max = subgroupMax(local_max);
     if (subgroupElect()) s_max[gl_SubgroupID] = sg_max;
     barrier();
@@ -40,8 +65,16 @@ void main() {
     barrier();
 
     float inv_sc = 1.0 / s_max[0];
-    for (uint i = tid; i < D; i += 256u) {
-        float q = clamp(round(X[base + i] * inv_sc), -127.0, 127.0);
-        Q[base + i] = int8_t(int(q));
+    if (D4 <= 1024u) {
+        for (uint it = 0u; it < 4u; ++it) {
+            uint i4 = tid + it * 256u;
+            if (i4 < D4) {
+                Q_u32[base4 + i4] = pack_i8x4(x_reg[it], inv_sc);
+            }
+        }
+    } else {
+        for (uint i4 = tid; i4 < D4; i4 += 256u) {
+            Q_u32[base4 + i4] = pack_i8x4(X4[base4 + i4], inv_sc);
+        }
     }
 }

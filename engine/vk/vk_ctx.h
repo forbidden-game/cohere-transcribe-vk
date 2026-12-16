@@ -30,6 +30,8 @@ typedef struct {
     uint32_t              max_subgroup_size;
     int                   has_subgroup_size_control;
     int                   has_memory_budget;
+    int                   has_coopmat_f16_8x8x16;
+    int                   has_coopmat_i8_8x8x32;
 } ct2vk_vk_ctx_t;
 
 /* Enumerate all Vulkan 1.3-capable compute devices. */
