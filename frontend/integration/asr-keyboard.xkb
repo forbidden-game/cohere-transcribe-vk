@@ -1,0 +1,11 @@
+// Preserve Omarchy US layout and Caps/Compose behavior; reserve Right Alt for ASR.
+xkb_keymap {
+    xkb_keycodes { include "evdev+aliases(qwerty)" };
+    xkb_types { include "complete" };
+    xkb_compatibility { include "complete" };
+    xkb_symbols {
+        include "pc+us+inet(evdev)+omarchy(shift_caps_compose)"
+        replace key <RALT> { type[Group1] = "ONE_LEVEL", symbols[Group1] = [ F13 ] };
+        modifier_map None { <RALT> };
+    };
+};

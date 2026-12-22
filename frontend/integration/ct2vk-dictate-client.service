@@ -1,0 +1,14 @@
+[Unit]
+Description=ct2vk-dictate native C push-to-talk dictation daemon
+After=graphical-session.target ct2vk.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ct2vk-dictate daemon
+UMask=0077
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

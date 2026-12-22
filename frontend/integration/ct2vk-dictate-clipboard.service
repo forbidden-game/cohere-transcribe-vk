@@ -1,0 +1,10 @@
+[Unit]
+Description=Persistent clipboard backup for ct2vk-dictate results
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/wl-copy --foreground --type text/plain;charset=utf-8
+StandardInput=file:%h/.local/state/ct2vk-dictate/clipboard.txt
+UMask=0077

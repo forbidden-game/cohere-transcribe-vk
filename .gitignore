@@ -8,4 +8,7 @@ data/
 results/*.npz
 results/*.bin
 results/*.wav
+frontend/ct2vk-dictate
+frontend/*.o
+frontend/evidence/
 .DS_Store

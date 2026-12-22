@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "local.dictation",
+  "name": "Dictation",
+  "version": "1.1.0",
+  "author": "Local",
+  "description": "Push-to-talk dictation: a HUD with live microphone level, recognition progress and the result, and a bar mark that follows it.",
+  "kinds": [
+    "panel",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Dictation.qml",
+    "barWidget": "Widget.qml"
+  },
+  "barWidget": {
+    "displayName": "Dictation",
+    "description": "Dictation state as a live waveform; click to copy the last result",
+    "category": "Audio",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

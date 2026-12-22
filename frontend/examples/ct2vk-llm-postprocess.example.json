@@ -1,0 +1,19 @@
+{
+  "provider": "ct2vk",
+  "mode": "batch",
+  "socket": "/run/user/1000/ct2vk.sock",
+  "model": "cohere-transcribe-2.0-q4g32",
+  "language": "auto",
+  "style": "clean",
+  "overlap": true,
+  "postprocess": {
+    "enabled": true,
+    "url": "https://api.deepseek.com/chat/completions",
+    "model": "deepseek-chat",
+    "credential_json": "/home/YOUR_USER/.local/state/ct2vk-dictate/llm-credential.json",
+    "credential_field": "api_key",
+    "disable_thinking": true,
+    "min_chars": 7,
+    "timeout_ms": 8000
+  }
+}
